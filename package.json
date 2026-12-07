@@ -11,7 +11,7 @@
     "ci": "npm run check && npm run lint:html && npm test && npm run build"
   },
   "devDependencies": {
-    "@playwright/test": "1.49.1",
+    "@playwright/test": "1.65.2",
     "html-validate": "8.29.0"
   }
 }
