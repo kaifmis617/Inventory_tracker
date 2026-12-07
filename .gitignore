@@ -1,0 +1,9 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+# never commit real data exports
+*.csv
+*.xlsx
+data/
+.env

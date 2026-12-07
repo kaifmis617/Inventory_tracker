@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inventory Tracker</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE: the Number Manager admin console, rebuilt as a working tool.
+   IDEA: an ops back-office: companies own numbers, numbers go to team members, recharges keep them alive.
+   PICTURE: KPI tiles + due/recent/department/provider panels on the dashboard; working tables elsewhere.
+   COLOUR and TYPE: slate #0f172a/#1e293b/#334155, blue #3b82f6 for action; Inter.
+   LAYOUT: fixed 256px sidebar; below 1024px a top bar with slide-in menu. */
+:root[data-theme=light]{--ac:#3b82f6;--bg:#f1f5f9;--sf:#fff;--sf2:#f1f5f9;--ln:#e2e8f0;--fg:#0f172a;--fg2:#475569;--fg3:#64748b;--acs:#dbeafe;color-scheme:light}
+:root[data-theme=light] .kpi,:root[data-theme=light] .card{box-shadow:0 1px 2px rgba(15,23,42,.06)}
+:root:not([data-theme=light]){--bg:#0f172a;--sf:#1e293b;--sf2:#273449;--ln:#334155;--fg:#f1f5f9;--fg2:#94a3b8;--fg3:#64748b;--ac:#3b82f6;--acs:rgba(59,130,246,.18);color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 Inter,system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.side{position:fixed;left:0;top:0;height:100vh;width:256px;background:var(--sf);border-right:1px solid var(--ln);display:flex;flex-direction:column;z-index:50;transition:transform .2s}
+.brand{padding:24px;border-bottom:1px solid var(--ln);display:flex;justify-content:space-between;align-items:center}
+.brand h1{margin:0;font-size:19px;white-space:nowrap;font-weight:700;color:var(--fg)}.brand p{margin:4px 0 0;font-size:12px;color:var(--fg2)}
+.xbtn{display:none;border:0;background:none;color:var(--fg2);font-size:20px;width:40px;height:40px}
+.nav{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:4px}
+.nav a{display:flex;align-items:center;gap:12px;padding:11px 16px;border-radius:8px;font-size:14px;font-weight:500;color:var(--fg2);text-decoration:none;transition:background .15s,color .15s}
+.nav a span{width:22px;display:grid;place-items:center}
+.svi{display:block;flex:none}
+.ico{width:42px;height:42px;border-radius:10px;display:grid;place-items:center;margin-bottom:12px}
+.card>h2{display:flex;align-items:center;gap:10px}.card>h2 .svi{color:var(--fg2)}
+.bar .t{display:flex;align-items:center;gap:8px}
+.nav a:hover{background:var(--ln);color:var(--fg)}.nav a.on{background:var(--ac);color:#fff}
+.foot{padding:16px;border-top:1px solid var(--ln)}
+.who{background:var(--bg);border-radius:8px;padding:12px}
+.who .r{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.who b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{flex:none;font-size:10px;font-weight:600;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--acs);color:var(--ac)}
+.who small{display:block;font-size:12px;color:var(--fg3)}
+.mbar{display:none;position:fixed;top:0;left:0;right:0;height:56px;background:var(--sf);border-bottom:1px solid var(--ln);align-items:center;padding:0 12px;z-index:40}
+.mbar button{border:0;background:none;color:var(--fg2);width:44px;height:44px;font-size:22px}.mbar b{color:var(--fg)}
+.scrim{display:none}
+main{margin-left:256px;padding:32px;max-width:1500px}
+.ph{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;margin-bottom:28px}
+.ph h1{margin:0;font-size:24px;font-weight:700}.ph p{margin:4px 0 0;color:var(--fg2)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{border:1px solid var(--ln);background:var(--sf);border-radius:8px;padding:8px 14px;min-height:40px;font-weight:500;font-size:14px;white-space:nowrap}
+.btn:hover{background:var(--sf2)}.btn.p{background:var(--ac);border-color:var(--ac);color:#fff}.btn.p:hover{background:#2563eb}
+.btn.d{color:#f87171}.btn.sm{min-height:32px;padding:4px 10px;font-size:13px}
+.btn[disabled]{opacity:.45;cursor:default}
+.in,select.in,textarea.in{background:var(--bg);border:1px solid var(--ln);border-radius:8px;padding:9px 12px;font-size:16px;min-height:42px;width:100%}
+.in:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 1px var(--ac)}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px;margin-bottom:32px}
+.kpi{background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:16px;transition:transform .15s;text-align:left}
+.kpi:hover{transform:scale(1.02)}
+.kpi i{font-style:normal;font-size:24px;display:block;margin-bottom:8px}
+.kpi b{display:block;font-size:24px;line-height:1.25;font-variant-numeric:tabular-nums}
+.kpi .l{font-size:12px;color:var(--fg2);margin-top:4px}.kpi .s{font-size:12px;color:var(--fg3)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:12px}
+.card>h2{margin:0;padding:18px 20px;border-bottom:1px solid var(--ln);font-size:15px;font-weight:600}
+.cb{padding:16px 20px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0}
+.bar .r{display:flex;align-items:center;gap:12px;flex:none}
+.trk{width:128px;height:8px;background:var(--bg);border-radius:999px;overflow:hidden}.trk i{display:block;height:100%;border-radius:999px}
+.bar .n{width:36px;text-align:right;font-weight:500}
+.li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--ln)}.li:last-child{border:0}
+.li small{display:block;color:var(--fg3);font-size:12px}
+.empty{color:var(--fg2);text-align:center;padding:16px 0;margin:0}
+.tools{display:flex;gap:10px;flex-wrap:wrap;padding:16px;border-bottom:1px solid var(--ln)}
+.tools .in{flex:1 1 240px;width:auto}.tools select.in{flex:0 1 170px}
+.tw{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:12px 16px;text-align:left;border-bottom:1px solid var(--ln);white-space:nowrap}
+th{color:var(--fg2);font-size:12px;font-weight:600;background:var(--sf);position:sticky;top:0;cursor:pointer;user-select:none}
+tbody tr:hover td{background:var(--sf2)}tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.mut{color:var(--fg3)}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--sf2);color:var(--fg2)}
+.t-g{background:rgba(34,197,94,.15);color:#4ade80}.t-r{background:rgba(239,68,68,.15);color:#f87171}.t-a{background:rgba(245,158,11,.15);color:#fbbf24}.t-b{background:var(--acs);color:#60a5fa}.t-c{background:rgba(6,182,212,.15);color:#22d3ee}
+.pager{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--ln);color:var(--fg2);font-size:13px}
+.rowact{display:flex;gap:6px;justify-content:flex-end}
+.ib{border:1px solid var(--ln);background:none;border-radius:6px;width:34px;height:34px;display:inline-grid;place-items:center}
+.ib:hover{background:var(--ln)}
+.modal{position:fixed;inset:0;background:rgba(2,6,23,.7);display:flex;align-items:flex-start;justify-content:center;padding:5vh 16px;z-index:100;overflow:auto}
+.modal[hidden]{display:none}
+.mb{background:var(--sf);border:1px solid var(--ln);border-radius:12px;width:100%;max-width:640px}
+.mb h3{margin:0;padding:18px 20px;border-bottom:1px solid var(--ln);font-size:17px;display:flex;justify-content:space-between;align-items:center}
+.fg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;padding:20px}
+.fg label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--fg2)}
+.fg label.w{grid-column:1/-1}
+.fg .chk{flex-direction:row;align-items:center;gap:10px;min-height:42px;color:var(--fg)}
+.fg .chk input{width:20px;height:20px;accent-color:var(--ac)}
+.mf{display:flex;justify-content:flex-end;gap:8px;padding:16px 20px;border-top:1px solid var(--ln)}
+.ms{grid-column:1/-1;display:flex;flex-direction:column;gap:6px}.msl{max-height:220px;overflow:auto;border:1px solid var(--ln);border-radius:8px;background:var(--bg);padding:4px}
+.fg .mso{flex-direction:row;}.mso{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:6px;cursor:pointer;color:var(--fg);font-size:14px}.mso:hover{background:var(--sf2)}.mso[hidden]{display:none}.mso input{width:18px;height:18px;accent-color:var(--ac);flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:4px;white-space:normal;max-width:520px}
+.tb{display:flex;justify-content:flex-end;gap:8px;margin:-12px 0 8px;position:relative}
+.tbb{position:relative;border:1px solid var(--ln);background:var(--sf);border-radius:10px;width:44px;height:44px;display:grid;place-items:center;font-size:19px;color:var(--fg)}
+.tbb:hover{background:var(--sf2)}
+.bn{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#ef4444;color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center}
+.bn[hidden]{display:none}
+.bp{position:absolute;top:52px;right:0;width:min(380px,calc(100vw - 32px));max-height:70vh;overflow:auto;background:var(--sf);border:1px solid var(--ln);border-radius:12px;box-shadow:0 16px 40px rgba(0,0,0,.35);z-index:60}
+.bp[hidden]{display:none}
+.bp h4{margin:0;padding:14px 16px;border-bottom:1px solid var(--ln);font-size:14px;display:flex;justify-content:space-between}
+.bp h5{margin:0;padding:10px 16px 4px;font-size:12px;color:var(--fg3);font-weight:600}
+.bi{display:flex;gap:10px;align-items:flex-start;padding:10px 16px;border-bottom:1px solid var(--ln);color:var(--fg);text-decoration:none;font-size:13.5px}
+.bi:hover{background:var(--sf2)}.bi small{display:block;color:var(--fg3);font-size:12px}.bi.new{background:var(--acs)}
+.err{color:#f87171;font-size:13px;padding:0 20px}
+.toast{position:fixed;bottom:20px;right:20px;background:var(--sf);border:1px solid var(--ln);border-left:4px solid var(--ac);border-radius:8px;padding:12px 16px;z-index:200;box-shadow:0 10px 30px rgba(0,0,0,.4);max-width:360px}
+.toast[hidden]{display:none}
+.note{background:rgba(245,158,11,.12);color:#d97706;border-radius:8px;padding:10px 14px;margin-bottom:20px}
+.note[hidden]{display:none}
+.vbox{max-width:640px;margin:0 auto}
+.vres{margin-top:20px}
+.big{font-size:22px;font-weight:700}
+.kv{display:grid;grid-template-columns:140px 1fr;gap:8px 12px;margin-top:12px}.kv span:nth-child(odd){color:var(--fg2)}
+@media(max-width:1279px){.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:1023px){.mbar{display:flex}.side{transform:translateX(-100%)}.open .side{transform:none;box-shadow:0 0 40px rgba(0,0,0,.5)}
+ .open .scrim{display:block;position:fixed;inset:0;background:rgba(2,6,23,.55);z-index:45}.xbtn{display:block}
+ main{margin-left:0;padding:72px 16px 24px}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.fg{grid-template-columns:minmax(0,1fr)}.trk{width:72px}.tools select.in{flex:1 1 45%}.kv{grid-template-columns:110px 1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* ---- visual refresh ---- */
+:root[data-theme=light]{--ac:#6366f1;--acs:#e0e7ff;--bg:#f5f6fb;--ln:#e5e7f0}
+:root:not([data-theme=light]){--ac:#6366f1;--acs:rgba(99,102,241,.2);--bg:#0b1020;--sf:#141a2e;--sf2:#1b2340;--ln:#262f4d}
+body{background-image:radial-gradient(900px 420px at 90% -8%,rgba(99,102,241,.14),transparent 70%),radial-gradient(700px 360px at -5% 105%,rgba(34,197,94,.07),transparent 70%);background-attachment:fixed}
+.btn.p{background:linear-gradient(135deg,#6366f1,#8b5cf6);border-color:transparent;box-shadow:0 4px 12px rgba(99,102,241,.3)}.btn.p:hover{background:linear-gradient(135deg,#585be8,#7c4fe8)}
+.btn{border-radius:10px;transition:background .15s,transform .1s}.btn:active{transform:scale(.97)}
+.card,.kpi{border-radius:16px}
+:root:not([data-theme=light]) .card,:root:not([data-theme=light]) .kpi{box-shadow:0 1px 0 rgba(255,255,255,.03) inset,0 8px 24px rgba(0,0,0,.25)}
+.brand h1 [data-ic]{background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff!important;width:38px;height:38px;border-radius:11px;display:grid;place-items:center;box-shadow:0 4px 14px rgba(99,102,241,.4)}
+.nav a{border-radius:10px}.nav a.on{background:linear-gradient(135deg,#6366f1,#8b5cf6);box-shadow:0 4px 14px rgba(99,102,241,.35)}
+.ph h1{font-size:26px;letter-spacing:-.02em}
+.kpi{position:relative;overflow:hidden;background:linear-gradient(160deg,color-mix(in srgb,var(--c,#6366f1) 12%,var(--sf)),var(--sf) 65%);transition:transform .18s,box-shadow .18s}
+.kpi::before{content:'';position:absolute;left:0;right:0;top:0;height:3px;background:var(--c,#6366f1)}
+.kpi:hover{transform:translateY(-3px);box-shadow:0 12px 28px rgba(0,0,0,.18)}
+.kpi b{font-size:30px;letter-spacing:-.02em}
+.kpi .ico{border-radius:12px}
+th{text-transform:uppercase;letter-spacing:.04em;font-size:11px}
+tbody tr{transition:background .12s}
+.tag{display:inline-flex;align-items:center;gap:6px}.tag::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.9}
+:root[data-theme=light] .t-g{color:#15803d}:root[data-theme=light] .t-r{color:#b91c1c}:root[data-theme=light] .t-a{color:#b45309}:root[data-theme=light] .t-b{color:#1d4ed8}:root[data-theme=light] .t-c{color:#0e7490}
+.av{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;font-size:11px;font-weight:700;flex:none}
+.pp{display:inline-flex;align-items:center;gap:10px}
+.emp{display:flex;flex-direction:column;align-items:center;gap:8px;padding:36px 16px;color:var(--fg2);text-align:center;white-space:normal}.emp .svi{color:var(--ac);opacity:.8;margin-bottom:4px}.emp b{color:var(--fg);font-size:16px}
+.attn{margin-bottom:24px;border-left:4px solid #f59e0b}.chipsrow{display:flex;flex-wrap:wrap;gap:8px}
+.achip{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:var(--sf2);color:var(--fg);text-decoration:none;font-size:13px;border:1px solid var(--ln)}.achip:hover{border-color:var(--ac)}.achip .svi{color:#f59e0b}
+.rings{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;text-align:center;padding:4px 0}
+.ring{display:flex;flex-direction:column;align-items:center;gap:2px}.ring b{font-size:13px;font-weight:600}.ring small{color:var(--fg3);font-size:12px}
+.trk{height:10px}.trk i{background-image:linear-gradient(90deg,rgba(255,255,255,.0),rgba(255,255,255,.25))}
+.dn{display:flex;align-items:center;justify-content:center;gap:20px;flex-wrap:wrap}.dn svg{flex:none}.dl{flex:1 1 180px;display:flex;flex-direction:column;gap:7px}.dl div{display:flex;align-items:center;gap:8px;font-size:13px}.dl i{width:10px;height:10px;border-radius:3px;flex:none}.dl span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dl b{font-weight:600}.dl small{color:var(--fg3);width:36px;text-align:right}
+.cols{display:flex;align-items:stretch;gap:10px;height:230px;overflow-x:auto;padding-bottom:2px}.col{flex:1 0 38px;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:38px}.col b{font-size:12px;font-weight:600}.col .cw{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid var(--ln)}.col i{display:block;width:100%;max-width:38px;border-radius:8px 8px 0 0;background:linear-gradient(180deg,#a78bfa,#6366f1);min-height:3px;transition:filter .15s,transform .15s;transform-origin:bottom}.col:hover i{filter:brightness(1.18);transform:scaleY(1.03)}.col small{font-size:11px;color:var(--fg3);white-space:nowrap}
+.tb{align-items:center}.gs{position:relative;flex:1 1 auto;max-width:380px}.gs .in{min-height:44px;border-radius:12px;background:var(--sf)}
+.gsr{position:absolute;top:52px;left:0;width:min(440px,calc(100vw - 32px));max-height:60vh;overflow:auto;background:var(--sf);border:1px solid var(--ln);border-radius:12px;box-shadow:0 16px 40px rgba(0,0,0,.35);z-index:60}.gsr[hidden]{display:none}
+.gsr .bi{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--ln);cursor:pointer;font:inherit}.gsr .bi:last-child{border-bottom:0}
+.lnk{cursor:pointer}.lnk:hover{color:var(--ac)}
+.prof-h{display:flex;gap:14px;align-items:center;padding:20px;border-bottom:1px solid var(--ln)}.prof-h .av{width:56px;height:56px;font-size:20px}
+.prof-sec{padding:4px 20px 16px}.prof-sec h5{margin:16px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--fg3)}
+.duec{margin-bottom:24px}
+/* tables: frozen header row + first column */
+.tw{max-height:calc(100vh - 300px);min-height:220px;overflow:auto;border-radius:0 0 16px 16px}
+.tw table{border-collapse:separate;border-spacing:0}
+.tw th{position:sticky;top:0;z-index:2;background:color-mix(in srgb,var(--ac) 13%,var(--sf));color:var(--fg);font-size:11px;font-weight:700;letter-spacing:.06em;padding:14px 16px;border-bottom:2px solid var(--ac)}
+.tw td{background:var(--sf);border-bottom:1px solid var(--ln)}
+.tw tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--ac) 4%,var(--sf))}
+.tw tbody tr:hover td{background:color-mix(in srgb,var(--ac) 10%,var(--sf))}
+.tw th:first-child,.tw td:first-child{position:sticky;left:0;box-shadow:inset -1px 0 0 var(--ln),4px 0 8px -6px rgba(0,0,0,.35)}
+.tw td:first-child{z-index:1;font-weight:600;border-left:3px solid transparent}
+.tw tbody tr:hover td:first-child{border-left-color:var(--ac)}
+.tw th:first-child{z-index:4}
+.tw th:last-child,.tw td:last-child{width:1%}
+@media(max-width:600px){.tw{max-height:calc(100vh - 220px)}.tw td:first-child{max-width:150px;overflow:hidden;text-overflow:ellipsis}}
+/* filter bar */
+.tools{gap:10px;padding:14px 16px;align-items:center}
+.tools .in{font:500 13.5px/1.2 Inter,system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:.005em;min-height:40px;border-radius:999px;padding:9px 16px;background-color:var(--sf2);border:1px solid var(--ln);color:var(--fg);transition:border-color .15s,box-shadow .15s,background-color .15s}
+.tools .in::placeholder{color:var(--fg3);font-weight:400}
+.tools .in:hover{border-color:color-mix(in srgb,var(--ac) 55%,var(--ln))}
+.tools .in:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 22%,transparent)}
+.tools input[type=search]{-webkit-appearance:none;appearance:none;padding-left:40px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:15px center;background-size:16px}
+.tools select.in{-webkit-appearance:none;appearance:none;cursor:pointer;width:auto;min-width:150px;padding-right:36px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 13px center;background-size:14px}
+.tools select.in:has(option:checked:not([value=""])){border-color:var(--ac);background-color:color-mix(in srgb,var(--ac) 14%,var(--sf));color:var(--ac);font-weight:600}
+.tools select option{background:var(--sf);color:var(--fg);font-weight:500}
+.tools .clr{border-radius:999px;color:var(--ac);border-color:color-mix(in srgb,var(--ac) 45%,var(--ln));background:transparent;font-weight:600}
+@media(max-width:600px){.tools select.in{min-width:0}}
+/* multi-select filters */
+.ms2{position:relative}
+.tools .msb{width:auto;min-width:150px;text-align:left;cursor:pointer;white-space:nowrap;padding-right:36px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 13px center;background-size:14px}
+.tools .msb.on,.ms2.open .msb{border-color:var(--ac)}
+.tools .msb.on{background-color:color-mix(in srgb,var(--ac) 14%,var(--sf));color:var(--ac);font-weight:600}
+.msp{position:absolute;top:calc(100% + 6px);left:0;min-width:240px;max-height:320px;overflow:auto;background:var(--sf);border:1px solid var(--ln);border-radius:14px;box-shadow:0 16px 40px rgba(0,0,0,.35);z-index:30;padding:6px}
+.mso2{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;font:500 13.5px/1.3 Inter,system-ui,sans-serif;color:var(--fg)}.mso2:hover{background:var(--sf2)}.mso2 input{width:17px;height:17px;accent-color:var(--ac);flex:none}
+.mso2.all{font-weight:700;border-bottom:1px solid var(--ln);border-radius:8px 8px 0 0;margin-bottom:4px}
+@media(max-width:600px){.tools .ms2{flex:1 1 45%}.tools .msb{width:100%;min-width:0}}
+/* filter extras: chips, presets, bulk bar, views */
+.rc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--ln);font-size:13px;color:var(--fg2)}.rc b{color:var(--fg)}
+.pre{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 16px 12px;font-size:13px}
+.chip{font:600 12.5px/1 Inter,system-ui,sans-serif;border:1px solid var(--ln);background:var(--sf2);color:var(--fg2);border-radius:999px;padding:7px 12px;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.chip:hover{border-color:var(--ac);color:var(--ac)}
+.chip.on{background:color-mix(in srgb,var(--ac) 14%,var(--sf));border-color:var(--ac);color:var(--ac)}
+.bulk{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 16px;background:color-mix(in srgb,var(--ac) 10%,var(--sf));border-bottom:1px solid var(--ln)}
+.bulk .in{width:auto;min-height:36px;border-radius:999px;font:500 13px Inter,system-ui,sans-serif;padding:6px 12px}
+.selc{width:17px;height:17px;accent-color:var(--ac);margin:0 10px 0 0;vertical-align:middle;cursor:pointer}
+.tw tbody tr.sel td{background:color-mix(in srgb,var(--ac) 16%,var(--sf))!important}
+.mso2 .lb{flex:1;overflow:hidden;text-overflow:ellipsis}.mso2 .cn{color:var(--fg3);font-size:12px;font-variant-numeric:tabular-nums}
+.mso2 .only{border:0;background:none;color:var(--ac);font:600 11px Inter,system-ui,sans-serif;cursor:pointer;opacity:0;padding:2px 4px}.mso2:hover .only,.mso2 .only:focus-visible{opacity:1}
+.msp .mqi{width:100%;min-height:36px;border-radius:10px;margin:2px 0 6px;font:500 13px Inter,system-ui,sans-serif;padding:6px 12px}
+.vrow{display:flex;align-items:center;gap:6px;padding:2px 4px}.vname{flex:1;text-align:left;border:0;background:none;padding:8px 10px;border-radius:8px;font:500 13.5px Inter,system-ui,sans-serif;color:var(--fg);cursor:pointer}.vname:hover{background:var(--sf2)}
+.vdel{border:0;background:none;color:var(--fg3);cursor:pointer;padding:6px 8px;border-radius:8px}.vdel:hover{color:#f87171;background:var(--sf2)}
+.vsave{display:flex;gap:8px;padding:8px 4px 4px;border-top:1px solid var(--ln);margin-top:4px}.vsave .in{min-height:36px;font:500 13px Inter,system-ui,sans-serif;border-radius:10px;padding:6px 12px}
+/* ---- offboarding + data quality ---- */
+.obAll{display:flex;flex-direction:column;gap:6px;margin:4px 0 14px;font-size:13px;color:var(--fg2)}
+.obr{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,210px);gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--ln)}
+.obr .ni{color:var(--fg2);display:grid;place-items:center}.obt b{display:block;overflow:hidden;text-overflow:ellipsis}.obt small{display:block;color:var(--fg3);font-size:12px}
+.obr select.in{min-height:38px;font-size:14px}
+.kpis.qk{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:600px){.obr{grid-template-columns:auto minmax(0,1fr)}.obr select{grid-column:1/-1}}
+/* ---- sidebar ---- */
+.ng{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}
+.ngh{font-size:11px;font-weight:600;color:var(--fg3);padding:6px 16px 4px;letter-spacing:.02em}
+.nav a{position:relative;transition:background .15s,color .15s,transform .15s}.nav a:hover{transform:translateX(2px)}
+.nav a .ni{position:relative;width:22px;display:grid;place-items:center;flex:none}
+.nd{position:absolute;top:-3px;right:-4px;width:8px;height:8px;border-radius:50%;background:#f59e0b;box-shadow:0 0 0 2px var(--sf)}
+.nl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nc{font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--sf2);color:var(--fg2);font-variant-numeric:tabular-nums}
+.nav a.on .nc{background:rgba(255,255,255,.22);color:#fff}
+.nav kbd{display:none;font:600 10px Inter,system-ui,sans-serif;color:var(--fg3);border:1px solid var(--ln);border-radius:4px;padding:0 5px;line-height:16px}
+.nav a.on kbd{color:#fff;border-color:rgba(255,255,255,.4)}
+@media(hover:hover){.nav a:hover kbd{display:inline-block}.nav a:hover .nc{display:none}}
+.nav a.on::before{content:'';position:absolute;left:-16px;top:8px;bottom:8px;width:4px;border-radius:0 4px 4px 0;background:var(--ac)}
+.qa{position:relative;margin-bottom:12px}
+.qab{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;border:1px dashed color-mix(in srgb,var(--ac) 60%,var(--ln));background:var(--acs);color:var(--ac);border-radius:10px;font:600 14px Inter,system-ui,sans-serif;cursor:pointer}
+.qab:hover{background:color-mix(in srgb,var(--ac) 24%,var(--sf))}
+.qab .nl{flex:none}
+.qam{position:absolute;top:calc(100% + 6px);left:0;right:0;background:var(--sf);border:1px solid var(--ln);border-radius:12px;box-shadow:0 16px 40px rgba(0,0,0,.35);padding:6px;z-index:70;min-width:210px}
+.qam button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:9px 10px;border-radius:8px;color:var(--fg);font:500 13.5px Inter,system-ui,sans-serif;cursor:pointer;text-align:left}.qam button:hover{background:var(--sf2)}.qam .svi{color:var(--fg2)}
+.who{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:center}
+.who #meAv{grid-row:span 2}.who #meAv .av{width:36px;height:36px;font-size:13px}
+.who small::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--fg3);margin-right:6px;vertical-align:middle}
+.who.ok small::before{background:#22c55e}.who.warn small::before{background:#f59e0b}
+.cbtn{display:none;border:1px solid var(--ln);background:var(--sf2);color:var(--fg2);width:30px;height:30px;border-radius:8px;place-items:center;cursor:pointer;flex:none}.cbtn:hover{color:var(--fg);border-color:var(--ac)}
+.side,main{transition:width .2s,margin-left .2s,transform .2s}
+@media(min-width:1024px){
+ .cbtn{display:grid}
+ #app.mini .cbtn svg{transform:rotate(180deg)}
+ #app.mini .side{width:76px}
+ #app.mini main{margin-left:76px}
+ #app.mini .brand{padding:18px 0;flex-direction:column;justify-content:center;gap:12px}
+ #app.mini .brand h1{font-size:0;gap:0}#app.mini .brand p{display:none}
+ #app.mini .nav{padding:12px 10px;overflow:visible}
+ #app.mini .ngh,#app.mini .nl,#app.mini .nc,#app.mini .nav kbd{display:none}
+ #app.mini .ng{padding-top:8px;border-top:1px solid var(--ln)}#app.mini .ng:first-of-type{border-top:0}
+ #app.mini .nav a{justify-content:center;padding:11px 0}
+ #app.mini .nav a.on::before{left:-10px}
+ #app.mini [data-tip]:hover::after{content:attr(data-tip);position:absolute;left:calc(100% + 12px);top:50%;transform:translateY(-50%);background:var(--fg);color:var(--bg);padding:5px 10px;border-radius:6px;font:600 12px Inter,system-ui,sans-serif;white-space:nowrap;z-index:90;pointer-events:none}
+ #app.mini .qab{min-height:44px;position:relative}
+ #app.mini .qam{left:calc(100% + 8px);right:auto;top:0}
+ #app.mini .foot{padding:12px 8px}#app.mini .who{grid-template-columns:auto;justify-content:center;padding:8px}#app.mini .who .r,#app.mini .who small{display:none}
+}
+@media(prefers-reduced-motion:reduce){.nav a:hover{transform:none}}
+/* ---- design layer ---- */
+.ldr{margin-bottom:24px}.ldr>h2{flex-wrap:wrap}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;padding:16px 20px}
+.lc{display:flex;gap:12px;align-items:center;padding:12px;border:1px solid var(--ln);border-radius:14px;background:var(--sf2);color:var(--fg);text-decoration:none;transition:border-color .15s,transform .15s}
+.lc:hover{border-color:var(--ac);transform:translateY(-2px)}.lc .av{width:40px;height:40px;font-size:14px}
+.lcb{min-width:0;flex:1}.lcb b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lcb small{color:var(--fg3);font-size:12px}
+.lcs{display:flex;gap:12px;margin-top:6px;font-size:12px;color:var(--fg2);font-variant-numeric:tabular-nums}.lcs span{display:inline-flex;align-items:center;gap:4px}
+.hd{display:inline-flex;gap:5px;vertical-align:middle}.hd i{width:11px;height:11px;border-radius:50%;border:1.5px solid var(--fg3);opacity:.9;display:block}
+.pl{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;border:1px solid;margin:1px 4px 1px 0}
+.moreM .btn{display:inline-flex;align-items:center;gap:6px}
+.mm{left:auto;right:0;min-width:240px}
+.mmi{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:10px;border-radius:8px;font:500 13.5px Inter,system-ui,sans-serif;color:var(--fg);cursor:pointer;text-align:left}.mmi:hover{background:var(--sf2)}.mmi .svi{color:var(--fg2)}
+.modal{justify-content:flex-end;align-items:stretch;padding:0;background:rgba(2,6,23,.45)}
+.mb{max-width:560px;min-height:100vh;border-radius:0;border-width:0 0 0 1px;box-shadow:-20px 0 50px rgba(0,0,0,.35);animation:slin .22s ease-out;display:flex;flex-direction:column}
+.mb h3{position:sticky;top:0;background:var(--sf);z-index:3}
+.mb form{flex:1;display:flex;flex-direction:column}#mBody{flex:1}
+.mf{position:sticky;bottom:0;background:var(--sf);z-index:3}
+@keyframes slin{from{transform:translateX(48px);opacity:0}to{transform:none;opacity:1}}
+:root[data-density=compact] .tw td{padding-top:5px;padding-bottom:5px;font-size:13px}
+:root[data-density=compact] .tw th{padding-top:9px;padding-bottom:9px}
+:root[data-density=compact] .tw .av{width:22px;height:22px;font-size:10px}
+:root[data-density=compact] .tw .ib{width:28px;height:28px}
+.tbb.on{border-color:var(--ac);color:var(--ac);background:var(--acs)}
+.skl{border-radius:12px;background:linear-gradient(90deg,var(--sf) 25%,var(--sf2) 50%,var(--sf) 75%);background-size:200% 100%;animation:shim 1.2s linear infinite}
+.skg{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px;margin:28px 0}
+@keyframes shim{to{background-position:-200% 0}}
+.btab{display:none}
+@media(max-width:1023px){
+ .btab{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:44;background:var(--sf);border-top:1px solid var(--ln);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px))}
+ .btab a,.btab button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:50px;border:0;background:none;color:var(--fg3);font:600 11px Inter,system-ui,sans-serif;text-decoration:none;border-radius:10px;cursor:pointer}
+ .btab a.on{color:var(--ac);background:var(--acs)}
+ main{padding-bottom:96px!important}.toast{bottom:86px}
+ .mb{max-width:100%}
+}
+@media(max-width:600px){
+ .tw{max-height:none!important;overflow:visible;min-height:0}
+ .tw table,.tw tbody{display:block}
+ .tw thead{display:none}
+ .tw tbody tr{display:block;margin:10px;border:1px solid var(--ln);border-radius:14px;overflow:hidden}
+ .tw td{display:flex;justify-content:space-between;align-items:center;gap:12px;white-space:normal;text-align:right;position:static!important;box-shadow:none!important;padding:9px 14px!important;border-left:0!important;max-width:none!important;background:var(--sf)!important}
+ .tw td::before{content:attr(data-l);color:var(--fg3);font-size:12px;font-weight:500;text-align:left;flex:none;max-width:45%}
+ .tw td:first-child{background:color-mix(in srgb,var(--ac) 10%,var(--sf))!important;font-size:15px}
+ .tw td:last-child{border-bottom:0}.tw td:last-child::before,.tw td[colspan]::before{content:none}
+ .tw td[colspan]{display:block;text-align:center}
+ .tw .chips{justify-content:flex-end}
+ .lgrid{grid-template-columns:minmax(0,1fr)}
+}
+@media(prefers-reduced-motion:reduce){.skl,.mb{animation:none}}
+@keyframes enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+#view.enter{animation:enter .28s ease-out}
+@media(max-width:600px){.rings{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:18px}}
+@media(prefers-reduced-motion:reduce){#view.enter{animation:none}}
+</style></head><body>
+<div id="app">
+<aside class="side">
+  <div class="brand"><div><h1 style="display:flex;align-items:center;gap:10px"><span data-ic="inventory" data-z="24" style="color:var(--ac)"></span>Inventory Tracker</h1><p>Numbers, team &amp; devices</p></div><button class="xbtn" id="closeNav" aria-label="Close menu">✕</button></div>
+  <nav class="nav" id="nav"></nav>
+  <div class="foot"><div class="who"><div class="r"><b id="meName">You</b><span class="badge" id="meRole">User</span></div><small id="syncState">Connecting…</small></div></div>
+</aside>
+<div class="scrim" id="scrim"></div>
+<div class="mbar"><button id="openNav" aria-label="Open menu">☰</button><b style="display:flex;align-items:center;gap:8px"><span data-ic="inventory" style="color:var(--ac)"></span>Inventory Tracker</b></div>
+<main id="main"><div class="tb"><div class="gs"><input class="in" id="gsq" type="search" placeholder="Search everything…  ( / )" aria-label="Search everything" autocomplete="off"><div class="gsr" id="gsr" hidden></div></div><button class="tbb" id="bellBtn" aria-label="Notifications" title="Notifications"><span data-ic="bell"></span><span class="bn" id="bellN" hidden></span></button><button class="tbb" id="themeBtn" aria-label="Switch dark or light mode" title="Dark / light mode"></button><div class="bp" id="bellPanel" hidden></div></div><div id="view"></div></main>
+</div>
+<div class="modal" id="modal" hidden><div class="mb" role="dialog" aria-modal="true" aria-labelledby="mTitle"><h3><span id="mTitle"></span><button class="ib" id="mClose" aria-label="Close">✕</button></h3><form id="mForm"><div id="mBody"></div><div class="err" id="mErr"></div><div class="mf" id="mFoot"></div></form></div></div>
+<div class="toast" id="toast" hidden></div>
+<input type="file" id="fileIn" accept=".csv,.xlsx,.xls" hidden>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const addDays=(s,n)=>{const d=new Date(s+'T00:00:00');d.setDate(d.getDate()+(+n||0));return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const daysTo=s=>s?Math.round((new Date(s+'T00:00:00')-new Date(today()+'T00:00:00'))/864e5):null;
+const norm=v=>{let d=String(v??'').replace(/\D/g,'');if(d.length===12&&d.startsWith('91'))d=d.slice(2);return d};
+const money=n=>'₹'+(+n||0).toLocaleString('en-IN');
+
+/* ---------- data model ---------- */
+const COLS=['numbers','team','gmail','whatsapp','recharges','wati','inventory'];
+const D={};COLS.forEach(c=>D[c]=new Map());let LOG=[];
+const PROV=['Airtel','Jio','VI','BSNL','Virtual','Other'],DEPT=['Sales','Support','Marketing','Operations','Admin','Other'];
+const F={
+ numbers:[{k:'number',l:'Mobile number',req:1,t:'tel'},{k:'provider',l:'Provider',t:'sel',o:PROV},{k:'simType',l:'SIM type',t:'sel',o:['Physical SIM','eSIM','Virtual']},
+  {k:'department',l:'Department',t:'sel',o:DEPT},{k:'status',l:'Status',t:'sel',o:['Active','Inactive','Spare','Blocked','Lost'],def:'Active'},{k:'assignedTo',l:'Assigned to (team member)',t:'ref',ref:'team',w:1},
+  {k:'whatsapp',l:'WhatsApp on this number',t:'bool'},{k:'telegram',l:'Telegram on this number',t:'bool'},{k:'plan',l:'Plan'},{k:'rechargeAmount',l:'Recharge amount (₹)',t:'num'},
+  {k:'lastRecharge',l:'Last recharge',t:'date'},{k:'nextRecharge',l:'Next recharge due',t:'date'},{k:'notes',l:'Notes',t:'area'}],
+ team:[{k:'name',l:'Full name',req:1},{k:'empId',l:'Employee ID'},{k:'department',l:'Department',t:'sel',o:DEPT},{k:'leader',l:'Team leader'},{k:'location',l:'Location'},
+  {k:'gender',l:'Gender',t:'sel',o:['Male','Female','Other']},{k:'doj',l:'Date of joining',t:'date'},{k:'status',l:'Status',t:'sel',o:['Active','Inactive','Left'],def:'Active'},{k:'gmail',l:'Gmail'},
+  {k:'whatsapp',l:'Personal WhatsApp no.'},{k:'telegram',l:'Telegram no.'},{k:'watiType',l:'WATI / Scalebot',t:'sel',o:['not using','WATI','Skalebot','WP']},{k:'watiNumber',l:'WATI / Scalebot number'},{k:'notes',l:'Notes',t:'area'}],
+ gmail:[{k:'email',l:'Gmail address',req:1,t:'email'},{k:'assignedTo',l:'Assigned to (team member)',t:'ref',ref:'team',w:1},{k:'status',l:'Status',t:'sel',o:['Active','Disabled','Blocked'],def:'Active'},{k:'purpose',l:'Used for',t:'sel',o:['Work','WATI','Ads','Play Store','Backup','Other']},{k:'recovery',l:'Recovery number',t:'tel'},{k:'created',l:'Created on',t:'date'},{k:'notes',l:'Notes',t:'area'}],
+ whatsapp:[{k:'number',l:'WhatsApp number',req:1,t:'tel'},{k:'assignedTo',l:'Assigned to (team member)',t:'ref',ref:'team',w:1},{k:'type',l:'Type',t:'sel',o:['WhatsApp','WhatsApp Business','WATI API','Other']},{k:'status',l:'Status',t:'sel',o:['Active','Banned','Inactive'],def:'Active'},{k:'device',l:'Phone / device'},{k:'created',l:'Active since',t:'date'},{k:'notes',l:'Notes',t:'area'}],
+ recharges:[{k:'numberId',l:'Mobile number',t:'ref',ref:'numbers',req:1,w:1},{k:'amount',l:'Amount (₹)',t:'num',req:1},{k:'date',l:'Recharge date',t:'date',req:1,def:today},{k:'validity',l:'Validity (days)',t:'num',def:28},
+  {k:'mode',l:'Paid via',t:'sel',o:['UPI','Card','Cash','Bank','Other']},{k:'by',l:'Done by'},{k:'note',l:'Note',t:'area'}],
+ wati:[{k:'number',l:'WATI / Scalebot number',req:1,t:'tel'},{k:'type',l:'Platform',t:'sel',o:['WATI','Skalebot','WP','Other']},{k:'agents',l:'Agents using this number',t:'multi',ref:'team',w:1},{k:'name',l:'Account name'},
+  {k:'status',l:'Status',t:'sel',o:['Active','Paused','Expired'],def:'Active'},{k:'plan',l:'Plan'},{k:'amount',l:'Cost (₹)',t:'num'},{k:'renewal',l:'Renewal date',t:'date'},{k:'notes',l:'Notes',t:'area'}],
+ inventory:[{k:'item',l:'Item',req:1},{k:'type',l:'Type',t:'sel',o:['SIM','Phone','Laptop','Charger','Other']},{k:'serial',l:'IMEI / ICCID / serial'},
+  {k:'status',l:'Status',t:'sel',o:['In stock','Assigned','Damaged','Lost','Returned'],def:'In stock'},{k:'assignedTo',l:'Assigned to',t:'ref',ref:'team'},{k:'purchased',l:'Purchase date',t:'date'},{k:'cost',l:'Cost (₹)',t:'num'},{k:'notes',l:'Notes',t:'area'}]
+};
+const NAME={numbers:'number',team:'team member',gmail:'Gmail account',whatsapp:'WhatsApp number',recharges:'recharge',wati:'WATI account',inventory:'item'};
+const lbl=(c,id)=>{const r=D[c].get(id);if(!r)return'';return c==='gmail'?r.email:c==='numbers'||c==='whatsapp'?r.number:c==='team'?r.name+(r.empId?' ('+r.empId+')':''):r.name||r.item||''};
+const rowLabel=(c,r)=>c==='recharges'?(lbl('numbers',r.numberId)+' · '+money(r.amount)):c==='wati'?(r.number||r.name):c==='inventory'?r.item:c==='numbers'||c==='whatsapp'?r.number:c==='gmail'?r.email:r.name;
+
+/* ---------- store: shared db, else this browser only ---------- */
+let db=null,user=null,me='',canWrite=true,local=false;
+const LS='nm-local-v1';
+function saveLocal(){try{const o={};COLS.forEach(c=>o[c]=[...D[c]].map(([id,v])=>({id,...v})));o.log=LOG;localStorage.setItem(LS,JSON.stringify(o))}catch(e){}}
+function loadLocal(){try{const o=JSON.parse(localStorage.getItem(LS)||'null');if(!o)return;COLS.forEach(c=>(o[c]||[]).forEach(r=>{const{id,...v}=r;D[c].set(id,v)}));LOG=o.log||[]}catch(e){}}
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+async function put(c,id,data){
+  if(local){D[c].set(id,data);saveLocal();render();return}
+  await db.collection(c).doc(id).set(data)}
+async function remove(c,id){if(local){D[c].delete(id);saveLocal();render();return}await db.collection(c).doc(id).delete()}
+async function log(action,c,text){
+  const e={ts:Date.now(),action,entity:NAME[c]||c,text,by:me};
+  if(local){LOG.unshift(e);LOG=LOG.slice(0,300);saveLocal();return}
+  try{await db.collection('activity').add(e)}catch(err){}}
+
+/* ---------- shell ---------- */
+const ICON={"summary": "<path d=\"M4 20V10M10 20V4M16 20v-7M2 20h20\"/>", "numbers": "<rect x=\"6\" y=\"2\" width=\"12\" height=\"20\" rx=\"2.5\"/><path d=\"M11 18h2\"/>", "team": "<circle cx=\"9\" cy=\"8\" r=\"3.5\"/><path d=\"M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.7.8 2.8 2.5 3 5.2\"/>", "gmail": "<rect x=\"2.5\" y=\"5\" width=\"19\" height=\"14\" rx=\"2.5\"/><path d=\"m3 6.5 9 6.5 9-6.5\"/>", "whatsapp": "<path d=\"M20.5 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.4-4.4A8.5 8.5 0 1 1 20.5 11.5z\"/><path d=\"M8.5 10h7M8.5 13.5h4.5\"/>", "telegram": "<path d=\"M21.5 3 2.8 10.4l6.7 2.6 2.6 6.7z\"/><path d=\"m21.5 3-12 10\"/>", "wati": "<rect x=\"4\" y=\"8\" width=\"16\" height=\"12\" rx=\"3\"/><path d=\"M12 4.5V8M9 13h.01M15 13h.01M9.5 16.5h5\"/><circle cx=\"12\" cy=\"3.5\" r=\"1\"/>", "inventory": "<path d=\"M21 8 12 3 3 8v8l9 5 9-5z\"/><path d=\"m3 8 9 5 9-5M12 13v8\"/>", "verify": "<circle cx=\"12\" cy=\"12\" r=\"9.5\"/><path d=\"m8 12.5 2.8 2.8L16.5 9.5\"/>", "activity-log": "<path d=\"M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01\"/>", "bell": "<path d=\"M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z\"/><path d=\"M10 21h4\"/>", "sun": "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4\"/>", "moon": "<path d=\"M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z\"/>", "leader": "<circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 21c.8-4 4-6 8-6s7.2 2 8 6\"/>", "location": "<path d=\"M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z\"/><circle cx=\"12\" cy=\"9.5\" r=\"2.5\"/>", "layers": "<path d=\"m12 3 9 5-9 5-9-5z\"/><path d=\"m3 13 9 5 9-5\"/>", "none": "<circle cx=\"12\" cy=\"12\" r=\"9.5\"/><path d=\"m5.5 5.5 13 13\"/>", "menu": "<path d=\"M3 6h18M3 12h18M3 18h18\"/>"};
+const ic=(n,z)=>`<svg class="svi" width="${z||20}" height="${z||20}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]||''}</svg>`;
+document.querySelectorAll('[data-ic]').forEach(e=>e.innerHTML=ic(e.dataset.ic,+e.dataset.z||20));
+const PAGES=[['summary','summary','Summary'],['numbers','numbers','Mobile Numbers'],['team','team','Team Members'],['gmail','gmail','Gmail'],['whatsapp','whatsapp','WhatsApp'],['wati','wati','WATI Accounts'],['inventory','inventory','Inventory'],['verify','verify','Public Verify'],['activity-log','activity-log','Activity Log']];
+$('#nav').innerHTML=PAGES.map(([k,e,l])=>`<a href="#${k}" data-k="${k}"><span>${ic(e,20)}</span>${l}</a>`).join('');
+const app=$('#app');
+$('#openNav').innerHTML=ic('menu',22);$('#openNav').onclick=()=>app.classList.add('open');$('#closeNav').onclick=$('#scrim').onclick=()=>app.classList.remove('open');
+$('#nav').addEventListener('click',()=>app.classList.remove('open'));
+let page='summary';const UI={};
+try{const o=JSON.parse(localStorage.getItem('it-ui')||'{}');for(const c in o)UI[c]={q:o[c].q||'',f:o[c].f||{},p:0,sort:o[c].sort||null,preset:o[c].preset||''}}catch(e){}
+function route(){let h=location.hash.slice(1);let hq='';const qi=h.indexOf('?');if(qi>=0){hq=h.slice(qi+1);h=h.slice(0,qi)}if(h==='dashboard')h='summary';page=PAGES.some(p=>p[0]===h)?h:'summary';
+  if(hq.startsWith('s=')){try{const s=JSON.parse(decodeURIComponent(hq.slice(2)));const u=UI[page]=UI[page]||{q:'',f:{},p:0,sort:(T[page]||{}).sort||null};u.q=s.q||'';u.f=s.f||{};u.preset=s.preset||'';u.p=0}catch(e){}}
+  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.k===page));const vw=$('#view');vw.classList.remove('enter');void vw.offsetWidth;vw.classList.add('enter');render();window.scrollTo(0,0)}
+addEventListener('hashchange',route);
+function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,3200)}
+
+/* ---------- helpers for views ---------- */
+const tag=(s)=>{const m={Banned:'t-r',Disabled:'t-r',Active:'t-g','In stock':'t-g',Assigned:'t-b',Spare:'t-c',Inactive:'t-a',Paused:'t-a',Returned:'t-c',Blocked:'t-r',Lost:'t-r',Expired:'t-r',Damaged:'t-r',Left:'t-r'};return s?`<span class="tag ${m[s]||''}">${esc(s)}</span>`:'<span class="mut">–</span>'};
+const due=s=>{if(!s)return'<span class="mut">–</span>';const n=daysTo(s);return `${esc(s)} ${n<0?`<span class="tag t-r">${-n}d overdue</span>`:n<=7?`<span class="tag t-a">in ${n}d</span>`:''}`};
+const yes=v=>v?'<span class="tag t-g">Yes</span>':'<span class="mut">–</span>';
+const numsOf=id=>[...D.numbers.values()].filter(n=>n.assignedTo===id);
+const gOf=(id,r)=>{const l=[...D.gmail.values()].filter(g=>g.assignedTo===id).map(g=>g.email);if(!l.length&&has(r.gmail))l.push(r.gmail);return l};
+const wOf=(id,r)=>{const l=[...D.whatsapp.values()].filter(g=>g.assignedTo===id).map(g=>g.number);if(!l.length&&has(r.whatsapp))l.push(r.whatsapp);return l};
+const has=v=>v&&!/^(no|0|not using|none|-)$/i.test(String(v).trim());
+/* every WhatsApp number: the WhatsApp list, plus numbers flagged WhatsApp and team members' personal WhatsApp that aren't listed yet */
+const waAll=()=>{const out=[...D.whatsapp];const seen=new Set(out.map(([,r])=>norm(r.number)));
+  [...D.numbers].forEach(([id,r])=>{const n=norm(r.number);if(r.whatsapp===true&&n.length>=6&&!seen.has(n)){seen.add(n);out.push(['n:'+id,{number:r.number,assignedTo:r.assignedTo,type:'WhatsApp',status:(r.status==='Active'||!r.status)?'Active':'Inactive',notes:'From Mobile Numbers'}])}});
+  [...D.team].forEach(([id,r])=>{const n=norm(r.whatsapp);if(has(r.whatsapp)&&n.length>=6&&!seen.has(n)){seen.add(n);out.push(['t:'+id,{number:r.whatsapp,assignedTo:id,type:'WhatsApp',status:'Active',notes:'From team member record'}])}});
+  return out};
+const virt=(c,id)=>c==='whatsapp'&&/^[nt]:/.test(id)?[id[0]==='t'?'team':'numbers',id.slice(2)]:[c,id];
+const AVC=['#6366f1','#22c55e','#f59e0b','#ef4444','#06b6d4','#a855f7','#ec4899','#14b8a6'];
+const av=name=>{const s=String(name||'?').replace(/\(.*?\)/,'').trim()||'?';const p=s.split(/\s+/);const ini=((p[0]||'?')[0]+(p.length>1?p[p.length-1][0]:'')).toUpperCase();let h=0;for(const ch of s)h=(h*31+ch.charCodeAt(0))>>>0;const c=AVC[h%AVC.length];return `<span class="av" style="background:${c}26;color:${c}">${esc(ini)}</span>`};
+const person=id=>{const r=D.team.get(id);return r?`<span class="pp lnk" data-act="profile" data-id="${esc(id)}">${av(r.name)}${esc(lbl('team',id))}</span>`:'<span class="tag t-a">Unassigned</span>'};
+const ring=(v,t,c,l)=>{const p=t?v/t:0,R=34,C=2*Math.PI*R;return `<div class="ring"><svg width="84" height="84" viewBox="0 0 84 84" role="img" aria-label="${esc(l)} ${Math.round(p*100)}%"><circle cx="42" cy="42" r="${R}" fill="none" stroke="var(--ln)" stroke-width="8"/><circle cx="42" cy="42" r="${R}" fill="none" stroke="${c}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(C*p).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 42 42)"/><text x="42" y="47" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">${Math.round(p*100)}%</text></svg><b>${esc(l)}</b><small>${v} of ${t}</small></div>`};
+const greet=()=>{const h=new Date().getHours(),n=($('#meName').textContent||'').split(' ')[0];return 'Good '+(h<12?'morning':h<17?'afternoon':'evening')+(n&&n!=='You'?', '+esc(n):'')};
+const PAL=['#6366f1','#22c55e','#f59e0b','#ef4444','#06b6d4','#a855f7','#ec4899','#14b8a6','#94a3b8'];
+const donut=(list,unit)=>{if(!list.length)return'<p class="empty">No data yet</p>';let L=list.slice(0,8);const rest=list.slice(8).reduce((s,x)=>s+x[1],0);if(rest)L=[...L,['Others',rest]];const tot=L.reduce((s,x)=>s+x[1],0)||1,R=60,C=2*Math.PI*R;let off=0;
+  const segs=L.map((x,i)=>{const len=C*x[1]/tot,d=Math.max(len-1.5,0);const s=`<circle cx="80" cy="80" r="${R}" fill="none" stroke="${PAL[i%PAL.length]}" stroke-width="22" stroke-dasharray="${d.toFixed(2)} ${(C-d).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 80 80)"><title>${esc(x[0])}: ${x[1]}</title></circle>`;off+=len;return s}).join('');
+  return `<div class="dn"><svg width="170" height="170" viewBox="0 0 160 160" role="img" aria-label="Distribution chart, ${tot} ${esc(unit)}"><circle cx="80" cy="80" r="${R}" fill="none" stroke="var(--ln)" stroke-width="22"/>${segs}<text x="80" y="79" text-anchor="middle" font-size="26" font-weight="700" fill="currentColor">${tot}</text><text x="80" y="96" text-anchor="middle" font-size="11" fill="var(--fg3)">${esc(unit)}</text></svg><div class="dl">${L.map((x,i)=>`<div><i style="background:${PAL[i%PAL.length]}"></i><span>${esc(x[0])}</span><b>${x[1]}</b><small>${Math.round(x[1]/tot*100)}%</small></div>`).join('')}</div></div>`};
+const columns=(list,limit)=>{if(!list.length)return'<p class="empty">No data yet</p>';const L=list.slice(0,limit||12),mx=Math.max(...L.map(x=>x[1]),1);
+  return `<div class="cols">${L.map(([v,n,sub])=>{const d=String(v||'').replace(/\D/g,'');const sh=d.length>4?'…'+d.slice(-4):String(v||'–');return `<div class="col" title="${esc(v)}: ${n} agent${n===1?'':'s'}${sub?' · '+esc(sub):''}"><b>${n}</b><div class="cw"><i style="height:${(n/mx*100).toFixed(1)}%"></i></div><small>${esc(sh)}</small></div>`}).join('')}</div>${list.length>L.length?`<a class="more mut" href="#wati" style="display:block;font-size:12px;padding-top:8px">+${list.length-L.length} more</a>`:''}<p class="mut" style="font-size:12px;margin:8px 0 0">Agents on each WATI / Scalebot number. Hover a column for the full number.</p>`};
+const msel_old=(k,opts,u)=>{const raw=u.f[k],sel=raw||[],all=!Array.isArray(raw),items=opts.slice(1),open=u.open===k;
+  const label=all?opts[0][1]:!sel.length?'None selected':sel.length===1?((items.find(o=>o[0]===sel[0])||[0,sel[0]])[1]||'(blank)'):sel.length+' selected';
+  return `<div class="ms2${open?' open':''}"><button type="button" class="in msb${all?'':' on'}" data-mf="${esc(k)}" aria-expanded="${open}" aria-haspopup="true">${esc(label)}</button>${open?`<div class="msp"><label class="mso2 all"><input type="checkbox" data-mfall="${esc(k)}"${all?' checked':''}><span>Select all</span></label>${items.map(([v,l])=>`<label class="mso2"><input type="checkbox" data-mfv="${esc(k)}" value="${esc(v)}"${all||sel.includes(v)?' checked':''}><span>${esc(l)}</span></label>`).join('')}</div>`:''}</div>`};
+/* ---- filter engine: presets, date buckets, counts, views, bulk, export ---- */
+const LASTROWS={},LASTPAGE={};
+const RB=[['over','Overdue'],['7','Due in 7 days'],['30','Due in 8–30 days'],['later','Later'],['none','No date']];
+const DATEF={numbers:['nextRecharge','Recharge due',RB],wati:['renewal','Renewal',RB],team:['doj','Joined',[['30','Last 30 days'],['90','31–90 days ago'],['year','Earlier this year'],['older','Before this year'],['none','No date']]]};
+const bucketOf=(c,r)=>{const d=r[DATEF[c][0]];if(!d)return'none';const n=daysTo(d);if(n===null||isNaN(n))return'none';
+  if(c==='team'){const ago=-n;if(ago<=30)return'30';if(ago<=90)return'90';return String(d).slice(0,4)===String(new Date().getFullYear())?'year':'older'}
+  return n<0?'over':n<=7?'7':n<=30?'30':'later'};
+const PRESETS={
+ numbers:[['un','Unassigned',r=>!r.assignedTo],['od','Overdue',r=>!!r.nextRecharge&&daysTo(r.nextRecharge)<0],['d7','Due in 7 days',r=>!!r.nextRecharge&&daysTo(r.nextRecharge)>=0&&daysTo(r.nextRecharge)<=7],['nwa','No WhatsApp',r=>!r.whatsapp]],
+ team:[['nwa','No WhatsApp',(r,id)=>!wOf(id,r).length],['ngm','No Gmail',(r,id)=>!gOf(id,r).length],['nnum','No mobile number',(r,id)=>!numsOf(id).length],['nch','No channel at all',(r,id)=>!wOf(id,r).length&&!gOf(id,r).length&&!has(r.telegram)&&!has(r.watiType)&&![...D.wati.values()].some(w=>(w.agents||[]).includes(id))]],
+ gmail:[['un','Unassigned',r=>!r.assignedTo],['bad','Disabled or blocked',r=>r.status==='Disabled'||r.status==='Blocked']],
+ whatsapp:[['un','Unassigned',r=>!r.assignedTo],['ban','Banned',r=>r.status==='Banned']],
+ wati:[['na','No agents',r=>!(r.agents||[]).length],['sh','Shared (2+ agents)',r=>(r.agents||[]).length>=2],['rn','Renewal in 30 days',r=>!!r.renewal&&daysTo(r.renewal)<=30]],
+ inventory:[['st','In stock',r=>r.status==='In stock'],['as','Assigned',r=>r.status==='Assigned'],['bad','Damaged or lost',r=>r.status==='Damaged'||r.status==='Lost']]};
+const valOf=(c,k,r)=>k==='assign'?(r.assignedTo?'yes':'no'):k==='agentsN'?((r.agents||[]).length>=2?'multi':(r.agents||[]).length===1?'one':'none'):k==='dateB'?bucketOf(c,r):(r[k]||'');
+const extraOk=(c,id,r,u,skip)=>{if(u.preset){const p=(PRESETS[c]||[]).find(x=>x[0]===u.preset);if(p&&!p[2](r,id))return false}
+  if(skip!=='dateB'&&DATEF[c]&&Array.isArray(u.f.dateB)&&!u.f.dateB.includes(bucketOf(c,r)))return false;return true};
+const matchRow=(c,id,r,u,skip)=>{
+  for(const k in u.f){if(k===skip||k==='dateB')continue;const v=u.f[k];if(!Array.isArray(v))continue;if(!v.includes(valOf(c,k,r)))return false}
+  if(u.q){const t=T[c],q=u.q.toLowerCase(),qd=norm(u.q);const hay=Object.values(r).join(' ').toLowerCase()+' '+t.cols.map(cl=>String(cl[2]?cl[2](r,id):'')).join(' ').toLowerCase();if(!hay.includes(q)&&!(qd.length>=4&&Object.values(r).some(v=>norm(v).includes(qd))))return false}
+  return extraOk(c,id,r,u,skip)};
+const countsFor=(c,all,u,k)=>{const m={};all.forEach(([id,r])=>{if(matchRow(c,id,r,u,k)){const v=valOf(c,k,r);m[v]=(m[v]||0)+1}});return m};
+const getViews=c=>{try{return(JSON.parse(localStorage.getItem('it-views')||'{}')[c])||[]}catch(e){return[]}};
+const setViews=(c,a)=>{try{const o=JSON.parse(localStorage.getItem('it-views')||'{}');o[c]=a;localStorage.setItem('it-views',JSON.stringify(o))}catch(e){}};
+const saveUI=()=>{try{const o={};for(const c in UI){const u=UI[c];o[c]={q:u.q||'',f:u.f||{},preset:u.preset||'',sort:u.sort||null}}localStorage.setItem('it-ui',JSON.stringify(o))}catch(e){}};
+const msel2=(c,k,opts,u,cnt)=>{const raw=u.f[k],sel=Array.isArray(raw)?raw:[],all=!Array.isArray(raw),open=u.open===k;
+  const mq=((u.mq||{})[k]||'').toLowerCase();let items=opts.slice(1);
+  if(open&&cnt)items=items.filter(([v])=>cnt[v]>0||sel.includes(v));
+  const total=items.length,shown=mq?items.filter(([,l])=>String(l).toLowerCase().includes(mq)):items;
+  const label=all?opts[0][1]:!sel.length?'None selected':sel.length===1?((opts.slice(1).find(o=>o[0]===sel[0])||[0,sel[0]])[1]||'(blank)'):sel.length+' selected';
+  return `<div class="ms2${open?' open':''}"><button type="button" class="in msb${all?'':' on'}" data-mf="${esc(k)}" aria-expanded="${open}" aria-haspopup="true">${esc(label)}</button>${open?`<div class="msp" data-all="${esc(JSON.stringify(items.map(i=>i[0])))}">${total>7?`<input class="in mqi" id="mq_${esc(k)}" data-mq="${esc(k)}" type="search" placeholder="Search…" value="${esc((u.mq||{})[k]||'')}" autocomplete="off">`:''}<label class="mso2 all"><input type="checkbox" data-mfall="${esc(k)}"${all?' checked':''}><span class="lb">Select all</span></label>${shown.map(([v,l])=>`<label class="mso2"><input type="checkbox" data-mfv="${esc(k)}" value="${esc(v)}"${all||sel.includes(v)?' checked':''}><span class="lb">${esc(l)}</span>${cnt?`<span class="cn">${cnt[v]||0}</span>`:''}<button type="button" class="only" data-mfonly="${esc(k)}" data-v="${esc(v)}">only</button></label>`).join('')||'<p class="empty" style="padding:10px">No matches</p>'}</div>`:''}</div>`};
+const viewsBtn=(c,u)=>{const vs=getViews(c),open=u.open==='views';
+  return `<div class="ms2${open?' open':''}"><button type="button" class="in msb" data-mf="views" aria-expanded="${open}" aria-haspopup="true">★ Views${vs.length?' ('+vs.length+')':''}</button>${open?`<div class="msp">${vs.length?vs.map((v,i)=>`<div class="vrow"><button type="button" class="vname" data-vapply="${i}">${esc(v.n)}</button><button type="button" class="vdel" data-vdel="${i}" aria-label="Delete view ${esc(v.n)}">✕</button></div>`).join(''):'<p class="mut" style="margin:6px 10px;font-size:13px">No saved views yet.</p>'}<div class="vsave"><input class="in" id="vname" type="text" placeholder="Name this view…" value="${esc(u.vn||'')}" autocomplete="off"><button type="button" class="btn sm p" data-vsave="1">Save</button></div></div>`:''}</div>`};
+function listExtras(c,u,all,rows,sl,fOpts){
+  const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+  const pre=(PRESETS[c]||[]).length?`<div class="pre"><span class="mut">Quick:</span>${PRESETS[c].map(([k,l])=>`<button type="button" class="chip${u.preset===k?' on':''}" data-pre="${k}">${esc(l)}</button>`).join('')}</div>`:'';
+  const ch=[];
+  if(u.q)ch.push(['q','Search: “'+u.q+'”']);
+  for(const k in u.f){const v=u.f[k];if(!Array.isArray(v))continue;const o=fOpts(k);const nm=k==='dateB'?DATEF[c][1]:k==='agentsN'?'Agents':cap(o[0][1].replace(/^All /,''));
+    const txt=v.length?v.map(x=>((o.find(p=>p[0]===x)||[0,x])[1])||'(blank)').join(', '):'None';ch.push(['f:'+k,nm+': '+txt])}
+  if(u.preset){const p=(PRESETS[c]||[]).find(x=>x[0]===u.preset);if(p)ch.push(['pre','Quick: '+p[1]])}
+  const rc=`<div class="rc"><span>Showing <b>${rows.length}</b> of ${all.length} ${esc(NAME[c])}s</span>${ch.map(([k,t])=>`<button type="button" class="chip on" data-chip="${esc(k)}" title="Remove this filter">${esc(t)} ✕</button>`).join('')}</div>`;
+  const sel=u.sel||[];let bulk='';
+  if(sel.length&&canWrite){const fs=F[c],hasA=fs.some(f=>f.k==='assignedTo'),st=fs.find(f=>f.k==='status'),bk=u.bk||{};
+    bulk=`<div class="bulk"><b>${sel.length} selected</b>${hasA?`<select class="in" data-bk="assign"><option value="">Assign to…</option><option value="__none"${bk.assign==='__none'?' selected':''}>Unassigned</option>${[...D.team].map(([i])=>[i,lbl('team',i)]).sort((a,b)=>a[1].localeCompare(b[1])).map(([i,l])=>`<option value="${esc(i)}"${bk.assign===i?' selected':''}>${esc(l)}</option>`).join('')}</select><button type="button" class="btn sm p" data-bulk="assign">Assign</button>`:''}${st?`<select class="in" data-bk="status"><option value="">Set status…</option>${st.o.map(o=>`<option${bk.status===o?' selected':''}>${esc(o)}</option>`).join('')}</select><button type="button" class="btn sm p" data-bulk="status">Apply</button>`:''}<button type="button" class="btn sm" data-bclr="1">Clear selection</button></div>`}
+  return{pre,rc,bulk}}
+async function bulkApply(kind){const c=page,u=UI[c],ids=(u.sel||[]).filter(i=>D[c].has(i)&&!String(i).includes(':')),val=(u.bk||{})[kind];
+  if(!ids.length){toast('Nothing selected.');return}if(!val){toast('Pick a value first.');return}
+  try{for(const id of ids){const r={...D[c].get(id)};if(kind==='assign')r.assignedTo=val==='__none'?'':val;else r.status=val;r.updatedAt=Date.now();await put(c,id,r)}
+    log('Edited',c,ids.length+' '+NAME[c]+(ids.length>1?'s':'')+(kind==='assign'?(val==='__none'?' unassigned':' assigned to '+lbl('team',val)):' set to '+val));
+    toast('Updated '+ids.length+' '+NAME[c]+(ids.length>1?'s':''));u.sel=[];u.bk={};render()}
+  catch(err){toast('Could not save all changes ('+((err&&err.code)||'error')+').')}}
+function exportXlsx(c){if(typeof XLSX==='undefined'){toast('The Excel writer did not load. Try again.');return}
+  try{const fs=F[c],rows=(LASTROWS[c]||[...D[c]]).map(x=>x[1]);const aoa=[fs.map(f=>f.l)].concat(rows.map(r=>fs.map(f=>f.t==='ref'?lbl(f.ref,r[f.k]):f.t==='multi'?(r[f.k]||[]).map(i=>lbl(f.ref,i)).join('; '):(r[f.k]??''))));
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),(NAME[c]||c).slice(0,28));XLSX.writeFile(wb,'inventory-'+c+'-'+today()+'.xlsx');toast('Exported '+rows.length+' rows to Excel.')}
+  catch(err){toast('Download was blocked by the browser. Use Copy as CSV instead.')}}
+function shareView(c){const u=UI[c]||{};const s=encodeURIComponent(JSON.stringify({q:u.q||'',f:u.f||{},preset:u.preset||''}));const url=location.href.split('#')[0]+'#'+c+'?s='+s;
+  navigator.clipboard.writeText(url).then(()=>toast('Link copied. It opens this page with the same filters.'),()=>toast('Copy was blocked by the browser.'))}
+const gsSearch=q=>{q=q.trim().toLowerCase();const qd=norm(q);if(!q)return[];const out=[];
+  const hit=(...vals)=>vals.some(v=>{const s=String(v??'').toLowerCase();return s.includes(q)||(qd.length>=4&&norm(v).includes(qd))});
+  D.team.forEach((r,id)=>{if(hit(r.name,r.empId,r.whatsapp,r.telegram,r.gmail,r.leader))out.push(['team',id,r.name,[r.empId,r.leader,r.location].filter(Boolean).join(' · ')||'Team member'])});
+  D.numbers.forEach((r,id)=>{if(hit(r.number,r.provider))out.push(['numbers',id,r.number,'Mobile number · '+(lbl('team',r.assignedTo)||'Unassigned')])});
+  D.gmail.forEach((r,id)=>{if(hit(r.email))out.push(['gmail',id,r.email,'Gmail · '+(lbl('team',r.assignedTo)||'Unassigned')])});
+  waAll().forEach(([id,r])=>{if(hit(r.number))out.push(['whatsapp',id,r.number,'WhatsApp · '+(lbl('team',r.assignedTo)||'Unassigned')])});
+  D.wati.forEach((r,id)=>{if(hit(r.number,r.name))out.push(['wati',id,r.number||r.name,(r.type||'WATI')+' · '+(r.agents||[]).length+' agents'])});
+  D.inventory.forEach((r,id)=>{if(hit(r.item,r.serial))out.push(['inventory',id,r.item,'Inventory · '+(r.status||'')])});
+  return out.slice(0,14)};
+function openProfile(id){const r=D.team.get(id);if(!r)return;
+  const nums=numsOf(id),was=waAll().filter(([,w])=>w.assignedTo===id),gm=gOf(id,r),wa=[...D.wati.values()].filter(w=>(w.agents||[]).includes(id)),inv=[...D.inventory.values()].filter(x=>x.assignedTo===id);
+  if(!wa.length&&has(r.watiType))wa.push({number:has(r.watiNumber)?r.watiNumber:'',type:r.watiType,status:''});
+  const li=(a,b,c)=>`<div class="li"><span><b>${esc(a||'–')}</b>${b?`<small>${esc(b)}</small>`:''}</span><span>${c||''}</span></div>`;
+  const sec=(t,items)=>`<h5>${t} · ${items.length}</h5>`+(items.length?items.join(''):'<p class="mut" style="margin:0 0 6px">None</p>');
+  $('#mTitle').textContent='Team member';
+  $('#mBody').innerHTML=`<div class="prof-h">${av(r.name)}<div><div class="big" style="font-size:20px">${esc(r.name)}</div><div class="mut">${esc([r.empId,r.department,r.location].filter(Boolean).join(' · ')||'–')}</div></div><span style="margin-left:auto">${tag(r.status||'Active')}</span></div>
+  <div class="prof-sec"><div class="kv"><span>Team leader</span><span>${esc(r.leader||'–')}</span><span>Joined</span><span>${esc(r.doj||'–')}</span><span>Telegram</span><span>${has(r.telegram)?esc(r.telegram):'–'}</span></div>
+  ${sec('Mobile numbers',nums.map(n=>li(n.number,[n.provider,n.plan].filter(Boolean).join(' · '),due(n.nextRecharge))))}
+  ${sec('WhatsApp',was.map(([,w])=>li(w.number,w.type||'',tag(w.status))))}
+  ${sec('Gmail',gm.map(e=>li(e,'','')))}
+  ${sec('WATI / Scalebot',wa.map(w=>li(w.number,w.type||'WATI',w.status?tag(w.status):'')))}
+  ${sec('Inventory',inv.map(x=>li(x.item,x.type||'',tag(x.status))))}</div>`;
+  $('#mErr').textContent='';cur={confirm:()=>{}};
+  $('#mFoot').innerHTML=`<button type="button" class="btn" id="mCancel">Close</button>${canWrite?'<button type="button" class="btn p" id="pEdit">Edit details</button>':''}`;
+  $('#mCancel').onclick=closeModal;const pe=$('#pEdit');if(pe)pe.onclick=()=>{closeModal();openForm('team',id)};if(canWrite&&r.status!=='Left'){$('#mFoot').insertAdjacentHTML('afterbegin','<button type="button" class="btn d" id="pLeft" style="margin-right:auto">Offboard / mark as left</button>');$('#pLeft').onclick=()=>openOffboard(id)}
+  $('#modal').hidden=false}
+const dueCard=()=>{const rows=[...D.numbers].filter(([,r])=>r.nextRecharge&&(r.status||'Active')==='Active'&&daysTo(r.nextRecharge)<=30).sort((a,b)=>a[1].nextRecharge.localeCompare(b[1].nextRecharge));
+  const tot=rows.reduce((s,[,r])=>s+(+r.rechargeAmount||0),0),od=rows.filter(([,r])=>daysTo(r.nextRecharge)<0).length;
+  const head=`<h2>${ic('numbers',18)}Recharges due · next 30 days ${rows.length?`<span class="tag ${od?'t-r':'t-a'}">${rows.length}${od?' · '+od+' overdue':''}</span><span style="margin-left:auto;font-weight:500;color:var(--fg2);font-size:13px">Total ${money(tot)}</span>`:''}</h2>`;
+  if(!rows.length)return `<div class="card duec">${head}<p class="empty">All recharges are on track for the next 30 days.</p></div>`;
+  return `<div class="card duec">${head}<div class="cb">${rows.slice(0,8).map(([id,r])=>`<div class="li"><span><b>${esc(r.number)}</b><small>${person(r.assignedTo)}</small></span><span style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end">${due(r.nextRecharge)}<span class="mut">${r.rechargeAmount?money(r.rechargeAmount):''}</span>${canWrite?`<button class="btn sm" data-act="recharge" data-id="${esc(id)}">Recharge</button>`:''}</span></div>`).join('')}${rows.length>8?`<a class="more mut" href="#numbers" style="display:block;font-size:12px;padding-top:8px">+${rows.length-8} more in Mobile Numbers</a>`:''}</div></div>`};
+const attn=()=>{const a=alerts();if(!a.length)return'';return `<div class="card attn"><h2>${ic('none',18)}Needs attention <span class="tag t-a">${a.length}</span></h2><div class="cb chipsrow">${a.slice(0,8).map(([e,t,s,go])=>`<a class="achip" href="#${go}">${ic(e,16)}<span>${esc(t)}</span></a>`).join('')}</div></div>`};
+
+/* table config per collection: [header, cell(row,id), sort value] */
+const T={
+ numbers:{sub:'Every company SIM, who holds it and when it needs a recharge',f:['provider','status','department','assign'],imp:1,cols:[['Number',r=>`<b>${esc(r.number)}</b>`,r=>r.number],['Provider',r=>esc(r.provider||'–'),r=>r.provider],['Assigned to',r=>person(r.assignedTo),r=>lbl('team',r.assignedTo)],['WA',r=>yes(r.whatsapp)],['TG',r=>yes(r.telegram)],['Status',r=>tag(r.status),r=>r.status],['Next recharge',r=>due(r.nextRecharge),r=>r.nextRecharge||'9']]},
+ team:{sub:'People who hold company numbers and accounts',f:['location','leader','watiType','status'],imp:1,cols:[['Emp ID',r=>esc(r.empId||'–'),r=>r.empId],['Name',(r,id)=>`<span class="pp lnk" data-act="profile" data-id="${esc(id)}">${av(r.name)}<b>${esc(r.name)}</b></span>`,r=>r.name],['Channels',(r,id)=>health(id,r),(r,id)=>healthN(id,r),1],['Location',r=>esc(r.location||'–'),r=>r.location],['Team leader',r=>esc(r.leader||'–'),r=>r.leader],['Numbers',(r,id)=>numsOf(id).map(n=>esc(n.number)).join(', ')||'<span class="mut">–</span>',(r,id)=>numsOf(id).length],['WhatsApp',(r,id)=>wOf(id,r).map(esc).join(', ')||'<span class="mut">–</span>',(r,id)=>wOf(id,r).join(',')],['WATI / Scalebot',(r,id)=>{const w=[...D.wati.values()].filter(x=>(x.agents||[]).includes(id));return w.length?w.map(x=>plat(x.type||'WATI')+esc(x.number)).join('<br>'):has(r.watiType)?esc(r.watiType)+(has(r.watiNumber)?' · '+esc(r.watiNumber):''):'<span class="mut">–</span>'},r=>has(r.watiType)?r.watiType:''],['Telegram',r=>has(r.telegram)?esc(r.telegram):'<span class="mut">–</span>',r=>has(r.telegram)?r.telegram:''],['Gmail',(r,id)=>gOf(id,r).map(esc).join(', ')||'<span class="mut">–</span>',(r,id)=>gOf(id,r).join(',')],['Status',r=>tag(r.status),r=>r.status]]},
+ gmail:{sub:'Every Gmail account and the team member who uses it',f:['status','purpose','assign'],imp:1,cols:[['Gmail',r=>`<b>${esc(r.email)}</b>`,r=>r.email],['Assigned to',r=>person(r.assignedTo),r=>lbl('team',r.assignedTo)],['Team leader',r=>esc((D.team.get(r.assignedTo)||{}).leader||'–'),r=>(D.team.get(r.assignedTo)||{}).leader],['Used for',r=>esc(r.purpose||'–'),r=>r.purpose],['Recovery no.',r=>esc(r.recovery||'–')],['Status',r=>tag(r.status),r=>r.status],['Notes',r=>`<span class="mut">${esc((r.notes||'').slice(0,40))}</span>`]]},
+ whatsapp:{sub:'Every WhatsApp number in use and who runs it',f:['type','status','assign'],imp:1,cols:[['WhatsApp number',r=>`<b>${esc(r.number)}</b>`,r=>r.number],['Assigned to',r=>person(r.assignedTo),r=>lbl('team',r.assignedTo)],['Team leader',r=>esc((D.team.get(r.assignedTo)||{}).leader||'–'),r=>(D.team.get(r.assignedTo)||{}).leader],['Type',r=>esc(r.type||'–'),r=>r.type],['Device',r=>esc(r.device||'–')],['Status',r=>tag(r.status),r=>r.status],['Notes',r=>`<span class="mut">${esc((r.notes||'').slice(0,40))}</span>`]]},
+ recharges:{sub:'Every recharge done, newest first. Saving one updates the number\'s next due date.',f:['mode'],cols:[['Date',r=>esc(r.date),r=>r.date],['Number',r=>`<b>${esc(lbl('numbers',r.numberId)||'deleted')}</b>`,r=>lbl('numbers',r.numberId)],['Holder',r=>{const n=D.numbers.get(r.numberId);return esc(n&&n.assignedTo?lbl('team',n.assignedTo):'–')}],['Amount',r=>money(r.amount),r=>+r.amount,1],['Validity',r=>r.validity?esc(r.validity)+' days':'–',r=>+r.validity,1],['Via',r=>esc(r.mode||'–')],['By',r=>esc(r.by||'–')]],sort:{i:0,d:-1}},
+ wati:{sub:'Every WATI / Scalebot number and all the agents working on it',f:['type','status','agentsN'],imp:0,cols:[['Number',r=>`<b>${esc(r.number||lbl('numbers',r.numberId)||'–')}</b>`,r=>r.number],['Platform',r=>plat(r.type),r=>r.type],['Agents',r=>{const a=(r.agents||[]).filter(i=>D.team.has(i));return a.length?`<div class="chips">${a.map(i=>`<span class="tag t-b">${esc(lbl('team',i))}</span>`).join('')}</div>`:'<span class="tag t-a">No agents</span>'},r=>(r.agents||[]).map(i=>lbl('team',i)).join(' ')],['Count',r=>(r.agents||[]).filter(i=>D.team.has(i)).length,r=>(r.agents||[]).length,1],['Team leader',r=>esc([...new Set((r.agents||[]).map(i=>(D.team.get(i)||{}).leader).filter(Boolean))].join(', ')||'–'),r=>(r.agents||[]).map(i=>(D.team.get(i)||{}).leader).join(' ')],['Status',r=>tag(r.status),r=>r.status],['Renewal',r=>due(r.renewal),r=>r.renewal||'9']],sort:{i:3,d:-1}},
+ inventory:{sub:'SIMs, phones and other devices: in stock or with whom',f:['type','status'],cols:[['Item',r=>`<b>${esc(r.item)}</b>`,r=>r.item],['Type',r=>esc(r.type||'–'),r=>r.type],['Serial / IMEI',r=>esc(r.serial||'–')],['With',r=>esc(lbl('team',r.assignedTo)||'–'),r=>lbl('team',r.assignedTo)],['Status',r=>tag(r.status),r=>r.status],['Cost',r=>r.cost?money(r.cost):'–',r=>+r.cost,1]]}
+};
+const PG=50;
+
+function listPage(c){
+  const t=T[c],u=UI[c]||(UI[c]={q:'',f:{},p:0,sort:t.sort||null});
+  const all=c==='whatsapp'?waAll():[...D[c]];const bulk=canWrite&&c!=='recharges';
+  const fOpts=k=>{if(k==='dateB')return[['','All '+DATEF[c][1].toLowerCase()+' dates'],...DATEF[c][2]];if(k==='agentsN')return[['','Any number of agents'],['multi','Shared (2+ agents)'],['one','Single agent'],['none','No agents']];if(k==='assign')return[['','All assignment'],['yes','Assigned'],['no','Unassigned']];
+    const fd=F[c].find(x=>x.k===k);const name=fd?fd.l:k;const PL={companyId:'companies',provider:'providers',status:'statuses',department:'departments',location:'locations',leader:'team leaders',mode:'payment modes',type:'types',watiType:'WATI / Scalebot',purpose:'uses'};const all_='All '+(PL[k]||name.toLowerCase());
+    if(fd&&fd.t==='ref')return[['',all_],...[...D[fd.ref]].map(([id])=>[id,lbl(fd.ref,id)]).sort((a,b)=>a[1].localeCompare(b[1]))];
+    const vals=[...new Set(all.map(([,r])=>r[k]).filter(Boolean).concat(fd&&fd.o||[]))].sort();return[['',all_],...vals.map(v=>[v,v])]};
+  let rows=all.filter(([id,r])=>{for(const k in u.f){const v=u.f[k];if(!Array.isArray(v))continue;if(k==='agentsN'){const n=(r.agents||[]).length;if(!v.some(x=>x==='multi'?n>=2:x==='one'?n===1:n===0))return false}else if(k==='assign'){if(!v.some(x=>(x==='yes')===!!r.assignedTo))return false}else if(k!=='dateB'&&!v.includes(r[k]||''))return false}
+    if(u.q){const q=u.q.toLowerCase(),qd=norm(u.q);const hay=Object.values(r).join(' ').toLowerCase()+' '+t.cols.map(cl=>String(cl[2]?cl[2](r,id):'')).join(' ').toLowerCase();
+      if(!hay.includes(q)&&!(qd.length>=4&&Object.values(r).some(v=>norm(v).includes(qd))))return false}return extraOk(c,id,r,u)});
+  if(u.sort){const cl=t.cols[u.sort.i];const g=cl[2]||(()=>'');rows.sort((a,b)=>{const x=g(a[1],a[0]),y=g(b[1],b[0]);return (cl[3]?(+x||0)-(+y||0):String(x??'').localeCompare(String(y??''),undefined,{numeric:true}))*u.sort.d})}
+  const pages=Math.max(1,Math.ceil(rows.length/PG));u.p=Math.min(u.p,pages-1);const sl=rows.slice(u.p*PG,u.p*PG+PG);
+  const title=PAGES.find(p=>p[0]===c);const fKeys=t.f.concat(DATEF[c]?['dateB']:[]);LASTROWS[c]=rows;LASTPAGE[c]=sl.map(([id])=>id).filter(i=>!String(i).includes(':'));u.sel=(u.sel||[]).filter(i=>D[c].has(i));const extras=listExtras(c,u,all,rows,sl,fOpts);saveUI();
+  return `<div class="ph"><div><h1>${title[2]}</h1><p>${esc(t.sub)}</p></div><div class="acts">${moreMenu(c,t,u)}${canWrite?`<button class="btn p" data-act="add" data-c="${c}">+ Add ${NAME[c]}</button>`:''}</div></div>
+  <div class="card"><div class="tools"><input class="in" type="search" id="q" placeholder="Search ${esc(title[2].toLowerCase())}…" value="${esc(u.q)}" aria-label="Search">${fKeys.map(k=>msel2(c,k,fOpts(k),u,u.open===k?countsFor(c,all,u,k):null)).join('')}${viewsBtn(c,u)}${(u.q||u.preset||Object.values(u.f).some(Array.isArray))?`<button type="button" class="btn sm clr" data-act="clr">✕ Clear</button>`:''}</div>${extras.pre}${extras.rc}${extras.bulk}
+  <div class="tw"><table><thead><tr>${t.cols.map((cl,i)=>`<th data-s="${i}" class="${cl[3]?'num':''}">${i===0&&bulk?`<input type="checkbox" class="selc" data-selall="1" aria-label="Select all rows on this page"${sl.length&&sl.every(([id])=>String(id).includes(':')||(u.sel||[]).includes(id))?' checked':''}>`:''}${cl[0]}${u.sort&&u.sort.i===i?(u.sort.d>0?' ▲':' ▼'):''}</th>`).join('')}<th></th></tr></thead><tbody>
+  ${sl.length?sl.map(([id,r])=>`<tr${(u.sel||[]).includes(id)?' class="sel"':''}>${t.cols.map((cl,ci)=>`<td class="${cl[3]?'num':''}">${ci===0&&bulk?(String(id).includes(':')?'':`<input type="checkbox" class="selc" data-sel="${esc(id)}" aria-label="Select row"${(u.sel||[]).includes(id)?' checked':''}>`):''}${cl[1](r,id)}</td>`).join('')}<td><div class="rowact"><button class="ib" title="${canWrite?'Edit':'View'}" aria-label="Edit" data-act="edit" data-c="${c}" data-id="${id}">✏️</button>${canWrite&&!String(id).includes(':')?`<button class="ib" title="Delete" aria-label="Delete" data-act="del" data-c="${c}" data-id="${id}">🗑️</button>`:''}</div></td></tr>`).join('')
+   :`<tr><td colspan="${t.cols.length+1}"><div class="emp">${ic(c,44)}<b>${all.length?'Nothing matches':'No '+NAME[c]+'s yet'}</b><span>${all.length?'Try a different search or clear the filters.':'Add your first one to get started.'}</span>${!all.length&&canWrite?`<button type="button" class="btn p" data-act="add" data-c="${c}">+ Add ${NAME[c]}</button>`:''}</div></td></tr>`}
+  </tbody></table></div><div class="pager"><span>${rows.length} of ${all.length} ${esc(NAME[c])}s</span><span>${pages>1?`<button class="btn sm" data-act="pg" data-d="-1" ${u.p?'':'disabled'}>Previous</button> Page ${u.p+1} of ${pages} <button class="btn sm" data-act="pg" data-d="1" ${u.p<pages-1?'':'disabled'}>Next</button>`:''}</span></div></div>`}
+
+/* ---------- dashboard ---------- */
+let dashCo='';
+function dashboard(){
+  const N=[...D.numbers],M=[...D.team],W=[...D.wati.values()];
+  const act=N.filter(([,r])=>(r.status||'Active')==='Active').length;
+  const agents=new Set(W.flatMap(w=>w.agents||[])).size;
+  const k=[['numbers','#3b82f6',N.length,'Total Numbers',act+' active','numbers'],['team','#8b5cf6',M.length,'Team Members',M.filter(([,m])=>(m.status||'Active')==='Active').length+' active','team'],
+    ['whatsapp','#22c55e',waAll().length,'WhatsApp','numbers in use','whatsapp'],['gmail','#ef4444',D.gmail.size,'Gmail','accounts','gmail'],
+    ['wati','#a78bfa',W.length,'WATI Numbers',agents+' agents on them','wati'],['telegram','#0ea5e9',M.filter(([,r])=>has(r.telegram)).length,'Telegram','team members','team']];
+  const bars=(list,total,color,go,limit)=>{if(!list.length)return'<p class="empty">No data yet</p>';const mx=Math.max(...list.map(x=>x[1]),1);const L=list.slice(0,limit||list.length);
+    return L.map(([v,n,sub,icn])=>`<div class="bar"><span class="${icn?'t':''}">${icn?`<span style="color:var(--fg2)">${ic(icn,18)}</span>`:''}${esc(v)}${sub?`<small class="mut" style="display:block;font-size:12px">${esc(sub)}</small>`:''}</span><span class="r"><span class="trk"><i style="width:${(n/mx*100).toFixed(1)}%;background:${color}"></i></span><span class="n">${n}</span></span></div>`).join('')+(list.length>L.length?`<a class="more mut" href="#${go}" style="display:block;font-size:12px;padding-top:6px">+${list.length-L.length} more</a>`:'')};
+  const count=(rows,f)=>{const m=new Map();rows.forEach(r=>{const v=f(r)||'Not set';m.set(v,(m.get(v)||0)+1)});return[...m].sort((a,b)=>b[1]-a[1])};
+  const T=M.map(([id,r])=>({id,...r}));
+  const byLeader=count(T,r=>r.leader),byLoc=count(T,r=>r.location);
+  const watiL=W.map(w=>[w.number,(w.agents||[]).length,[...new Set((w.agents||[]).map(i=>(D.team.get(i)||{}).leader).filter(Boolean))].join(', ')]).sort((a,b)=>b[1]-a[1]);
+  const cov=[['WhatsApp',T.filter(r=>wOf(r.id,r).length).length,'','whatsapp'],['Gmail',T.filter(r=>gOf(r.id,r).length).length,'','gmail'],['WATI / Scalebot',T.filter(r=>W.some(w=>(w.agents||[]).includes(r.id))||has(r.watiType)).length,'','wati'],['Telegram',T.filter(r=>has(r.telegram)).length,'','telegram'],['No channel at all',T.filter(r=>!wOf(r.id,r).length&&!gOf(r.id,r).length&&!has(r.telegram)&&!W.some(w=>(w.agents||[]).includes(r.id))&&!has(r.watiType)).length,'','none']];
+  return `<div class="ph"><div><h1>${greet()}</h1><p>Here's how your numbers, accounts and team look today</p></div><div class="acts">${canWrite?`<button class="btn p" data-act="add" data-c="numbers">+ Add number</button>`:''}</div></div>
+  <div class="kpis">${k.map(([e,c,v,l,s,go])=>`<a class="kpi" href="#${go}" style="--c:${c};color:inherit;text-decoration:none"><span class="ico" style="color:${c};background:${c}22">${ic(e,22)}</span><b style="color:${c}">${Number(v).toLocaleString()}</b><div class="l">${l}</div><div class="s">${esc(s)}</div></a>`).join('')}</div>
+  ${attn()}${leaderCards(T)}<div class="grid2">
+   <div class="card"><h2>${ic('layers',18)}Channel Coverage</h2><div class="cb"><div class="rings">${cov.slice(0,4).map((x,i)=>ring(x[1],T.length,['#22c55e','#ef4444','#a78bfa','#0ea5e9'][i],x[0])).join('')}</div><p class="mut" style="font-size:12px;margin:14px 0 0;text-align:center">${cov[4][1]} of ${T.length} team members have no channel at all</p></div></div>
+   <div class="card"><h2>${ic('location',18)}Team by Location</h2><div class="cb">${bars(byLoc,T.length,'#06b6d4','team')}</div></div>
+   <div class="card"><h2>${ic('leader',18)}Employee Distribution</h2><div class="cb">${donut(byLeader,'employees')}</div></div>
+   <div class="card"><h2>${ic('wati',18)}Agents per WATI Number</h2><div class="cb">${columns(watiL,12)}</div></div>
+  </div>`}
+
+/* ---------- verify ---------- */
+let vq='';
+function verify(){
+  const d=norm(vq);let out='';
+  if(d.length>=6){
+    const hitN=[...D.numbers].filter(([,r])=>norm(r.number).endsWith(d.slice(-10))||d.endsWith(norm(r.number).slice(-10))&&norm(r.number).length>=6);
+    const fields=['whatsapp','telegram'];
+    const hitW=[...D.whatsapp].filter(([,r])=>{const n=norm(r.number);return n.length>=6&&(n.endsWith(d.slice(-10))||d.endsWith(n.slice(-10)))});
+    const hitA=[...D.wati].filter(([,r])=>{const n=norm(r.number);return n.length>=6&&(n.endsWith(d.slice(-10))||d.endsWith(n.slice(-10)))});
+    const hitT=[...D.team].filter(([,r])=>fields.some(f=>has(r[f])&&norm(r[f]).length>=6&&(norm(r[f]).endsWith(d.slice(-10))||d.endsWith(norm(r[f]).slice(-10)))));
+    if(!hitN.length&&!hitT.length&&!hitW.length&&!hitA.length)out=`<div class="card cb"><div class="big" style="color:#f87171">❌ Not a company number</div><p class="mut">${esc(vq)} is not in Mobile Numbers or on any team member's record.</p></div>`;
+    else out=hitN.map(([id,r])=>`<div class="card cb" style="margin-bottom:12px"><div class="big" style="color:#4ade80">✅ Verified company number</div><div class="kv"><span>Number</span><b>${esc(r.number)}</b><span>Assigned to</span><span>${esc(lbl('team',r.assignedTo)||'Unassigned')}</span><span>Provider</span><span>${esc(r.provider||'–')}</span><span>Status</span><span>${tag(r.status)}</span><span>WhatsApp / Telegram</span><span>${r.whatsapp?'WhatsApp ':''}${r.telegram?'Telegram':''}${!r.whatsapp&&!r.telegram?'–':''}</span></div></div>`).join('')+
+      hitA.map(([id,r])=>`<div class="card cb" style="margin-bottom:12px"><div class="big" style="color:#a78bfa">🤖 Company ${esc(r.type||'WATI')} number</div><div class="kv"><span>Number</span><b>${esc(r.number)}</b><span>Agents</span><span>${esc((r.agents||[]).map(i=>lbl('team',i)).join(', ')||'–')}</span><span>Status</span><span>${tag(r.status)}</span></div></div>`).join('')+
+      hitW.map(([id,r])=>`<div class="card cb" style="margin-bottom:12px"><div class="big" style="color:#4ade80">💬 Company WhatsApp number</div><div class="kv"><span>Number</span><b>${esc(r.number)}</b><span>Assigned to</span><span>${esc(lbl('team',r.assignedTo)||'Unassigned')}</span><span>Type</span><span>${esc(r.type||'–')}</span><span>Status</span><span>${tag(r.status)}</span></div></div>`).join('')+
+      hitT.map(([id,r])=>`<div class="card cb" style="margin-bottom:12px"><div class="big" style="color:#60a5fa">👤 Found on a team member</div><div class="kv"><span>Name</span><b>${esc(r.name)}</b><span>Employee ID</span><span>${esc(r.empId||'–')}</span><span>Team leader</span><span>${esc(r.leader||'–')}</span><span>Matched on</span><span>${fields.filter(f=>has(r[f])&&norm(r[f]).endsWith(d.slice(-10))).map(f=>({whatsapp:'WhatsApp',telegram:'Telegram',watiNumber:'WATI / Scalebot'})[f]).join(', ')}</span></div></div>`).join('')}
+  else if(vq)out='<p class="mut">Type at least 6 digits.</p>';
+  return `<div class="ph"><div><h1>Public Verify</h1><p>Check whether a number belongs to the company and who holds it</p></div></div><div class="vbox"><input class="in" id="vq" type="search" inputmode="tel" placeholder="Enter a mobile number, e.g. 98765 43210" value="${esc(vq)}" aria-label="Number to verify" style="font-size:18px;min-height:52px"><div class="vres" id="vres">${out}</div></div>`}
+
+/* ---------- activity ---------- */
+let names={};
+function activity(){
+  return `<div class="ph"><div><h1>Activity Log</h1><p>Who added, changed or removed what (latest 300)</p></div></div><div class="card"><div class="tw"><table><thead><tr><th>When</th><th>Action</th><th>What</th><th>By</th></tr></thead><tbody>${LOG.length?LOG.map(e=>`<tr><td>${esc(new Date(e.ts).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</td><td>${tag(e.action==='Deleted'?'Lost':e.action==='Added'?'Active':'Spare').replace(/>[^<]+</,'>'+esc(e.action)+'<')}</td><td>${esc(e.entity)}: <b>${esc(e.text)}</b></td><td>${esc(names[e.by]||(e.by?'Someone':'–'))}</td></tr>`).join(''):'<tr><td colspan="4"><p class="empty">No activity yet</p></td></tr>'}</tbody></table></div></div>`}
+
+/* ---------- render ---------- */
+function render(){
+  const m=$('#view'),f=document.activeElement,fid=f&&f.id,pos=f&&f.selectionStart;const _sp=document.querySelector('.msp'),_st=_sp?_sp.scrollTop:0;requestAnimationFrame(()=>{const s=document.querySelector('.msp');if(s)s.scrollTop=_st});
+  m.innerHTML=(local?'<div class="note">Shared storage isn\'t available in this view, so changes are saved in this browser only.</div>':'')+
+    (!LOADED&&!local&&page!=='verify'?skel():page==='summary'?dashboard():page==='verify'?verify():page==='activity-log'?activity():page==='quality'?quality():listPage(page));
+  updBell();navDraw();
+  if(fid){const el=document.getElementById(fid);if(el){el.focus();try{el.setSelectionRange(pos,pos)}catch(e){}}}
+}
+const main=$('#main');
+main.addEventListener('input',e=>{const t=e.target;
+  if(t.id==='q'){UI[page].q=t.value;UI[page].p=0;UI[page].open=null;render()}
+  else if(t.id==='vq'){vq=t.value;render()}
+  else if(t.dataset.mq!==undefined){const u=UI[page];(u.mq=u.mq||{})[t.dataset.mq]=t.value;render()}
+  else if(t.id==='vname'){UI[page].vn=t.value}});
+main.addEventListener('change',e=>{const t=e.target;
+  if(t.dataset.mfall){const u=UI[page],k=t.dataset.mfall;if(t.checked)delete u.f[k];else u.f[k]=[];u.p=0;render()}
+  else if(t.dataset.mfv){const u=UI[page],k=t.dataset.mfv;let allv=[];try{allv=JSON.parse(t.closest('.msp').dataset.all||'[]')}catch(e){}
+    let cur=Array.isArray(u.f[k])?u.f[k].slice():allv.slice();if(t.checked){if(!cur.includes(t.value))cur.push(t.value)}else cur=cur.filter(x=>x!==t.value);
+    if(allv.every(x=>cur.includes(x)))delete u.f[k];else u.f[k]=cur;u.p=0;render()}
+  else if('sel' in t.dataset){const u=UI[page],i=t.dataset.sel;u.sel=t.checked?[...new Set([...(u.sel||[]),i])]:(u.sel||[]).filter(x=>x!==i);render()}
+  else if(t.dataset.selall){const u=UI[page],ids=LASTPAGE[page]||[];u.sel=t.checked?[...new Set([...(u.sel||[]),...ids])]:(u.sel||[]).filter(x=>!ids.includes(x));render()}
+  else if(t.dataset.bk){const u=UI[page];(u.bk=u.bk||{})[t.dataset.bk]=t.value}
+  else if(t.id==='dashCo'){dashCo=t.value;render()}});
+main.addEventListener('click',e=>{
+  if(e.target.matches('input[data-sel],input[data-selall]'))return;
+  const th=e.target.closest('th[data-s]');if(th){const u=UI[page],i=+th.dataset.s;u.sort=u.sort&&u.sort.i===i?(u.sort.d>0?{i,d:-1}:null):{i,d:1};render();return}
+  const mf=e.target.closest('[data-mf]');if(mf){const u=UI[page];u.open=u.open===mf.dataset.mf?null:mf.dataset.mf;render();return}
+  const mo=e.target.closest('[data-mfonly]');if(mo){e.preventDefault();const u=UI[page];u.f[mo.dataset.mfonly]=[mo.dataset.v];u.p=0;render();return}
+  const pr=e.target.closest('[data-pre]');if(pr){const u=UI[page];u.preset=u.preset===pr.dataset.pre?'':pr.dataset.pre;u.p=0;render();return}
+  const cp=e.target.closest('[data-chip]');if(cp){const u=UI[page],k=cp.dataset.chip;if(k==='q')u.q='';else if(k==='pre')u.preset='';else delete u.f[k.slice(2)];u.p=0;render();return}
+  const va=e.target.closest('[data-vapply]');if(va){const u=UI[page],v=getViews(page)[+va.dataset.vapply];if(v){u.q=v.s.q||'';u.f=JSON.parse(JSON.stringify(v.s.f||{}));u.preset=v.s.preset||'';u.p=0;u.open=null;u.sel=[];render()}return}
+  const vd=e.target.closest('[data-vdel]');if(vd){const a=getViews(page);a.splice(+vd.dataset.vdel,1);setViews(page,a);render();return}
+  const vsv=e.target.closest('[data-vsave]');if(vsv){const u=UI[page],a=getViews(page),n=(u.vn||'').trim()||'View '+(a.length+1);a.push({n,s:{q:u.q||'',f:JSON.parse(JSON.stringify(u.f||{})),preset:u.preset||''}});setViews(page,a);u.vn='';toast('Saved view: '+n);render();return}
+  const bkb=e.target.closest('[data-bulk]');if(bkb){bulkApply(bkb.dataset.bulk);return}
+  if(e.target.closest('[data-bclr]')){UI[page].sel=[];render();return}
+  const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;if(b.closest('.moreM')&&UI[page]){UI[page].open=null;setTimeout(render,0)}
+  if(a==='add')openForm(b.dataset.c);else if(a==='edit')openForm(...virt(b.dataset.c,b.dataset.id));
+  else if(a==='profile')openProfile(b.dataset.id);else if(a==='clr'){const u=UI[page];u.q='';u.f={};u.preset='';u.p=0;render()}else if(a==='share')shareView(b.dataset.c);else if(a==='xlsx')exportXlsx(b.dataset.c);else if(a==='del')delRow(b.dataset.c,b.dataset.id);else if(a==='recharge')openForm('recharges',null,{numberId:b.dataset.id,amount:(D.numbers.get(b.dataset.id)||{}).rechargeAmount||''});
+  else if(a==='pg'){UI[page].p+=+b.dataset.d;render()}else if(a==='import'){impC=b.dataset.c;$('#fileIn').click()}else if(a==='copy')copyCsv(b.dataset.c)});
+
+/* ---------- forms ---------- */
+let cur=null;
+function fieldHtml(f,v){const id='f_'+f.k,req=f.req?' required':'',ro=canWrite?'':' disabled';
+  if(f.t==='multi'){const sel=new Set(Array.isArray(v)?v:[]);const opts=[...D[f.ref]].map(([i])=>[i,lbl(f.ref,i)]).sort((a,b)=>(sel.has(b[0])-sel.has(a[0]))||a[1].localeCompare(b[1]));
+    return `<div class="w ms" id="${id}"><span style="font-size:13px;color:var(--fg2)">${esc(f.l)} · <b class="msn">${sel.size}</b> selected</span><input class="in msq" type="search" placeholder="Search agents by name or ID…" aria-label="Search agents"${ro}><div class="msl">${opts.map(([i,l])=>`<label class="mso"><input type="checkbox" value="${esc(i)}"${sel.has(i)?' checked':''}${ro}><span>${esc(l)}</span></label>`).join('')}</div></div>`}
+  if(f.t==='bool')return `<label class="chk"><input type="checkbox" id="${id}" ${v?'checked':''}${ro}>${esc(f.l)}</label>`;
+  const lab=`${esc(f.l)}${f.req?' *':''}`;let ctl;
+  if(f.t==='sel')ctl=`<select class="in" id="${id}"${ro}><option value="">–</option>${[...new Set([...(f.o||[]),...(v&&!(f.o||[]).includes(v)?[v]:[])])].map(o=>`<option${o===v?' selected':''}>${esc(o)}</option>`).join('')}</select>`;
+  else if(f.t==='ref')ctl=`<select class="in" id="${id}"${req}${ro}><option value="">${f.ref==='team'?'Not assigned':'–'}</option>${[...D[f.ref]].map(([i])=>[i,lbl(f.ref,i)]).sort((a,b)=>a[1].localeCompare(b[1])).map(([i,l])=>`<option value="${i}"${i===v?' selected':''}>${esc(l)}</option>`).join('')}</select>`;
+  else if(f.t==='area')ctl=`<textarea class="in" id="${id}" rows="2"${ro}>${esc(v)}</textarea>`;
+  else ctl=`<input class="in" id="${id}" type="${f.t==='num'?'number':f.t==='date'?'date':f.t==='tel'?'tel':f.t==='email'?'email':'text'}"${f.t==='num'?' min="0" step="any"':''} value="${esc(v)}"${req}${ro}>`;
+  return `<label class="${f.t==='area'||f.w?'w':''}">${lab}${ctl}</label>`}
+function openForm(c,id,preset){
+  cur={c,id};const r=id?D[c].get(id):{};
+  $('#mTitle').textContent=(id?(canWrite?'Edit ':'')+NAME[c]:'Add '+NAME[c]).replace(/^./,m=>m.toUpperCase());
+  $('#mBody').innerHTML=`<div class="fg">${F[c].map(f=>{let v=id?r[f.k]:(preset&&preset[f.k]!==undefined?preset[f.k]:(typeof f.def==='function'?f.def():f.def));return fieldHtml(f,v??'')}).join('')}</div>`;
+  $('#mErr').textContent='';
+  $('#mFoot').innerHTML=`<button type="button" class="btn" id="mCancel">Cancel</button>${canWrite?`<button class="btn p" type="submit">${id?'Save changes':'Add '+NAME[c]}</button>`:''}`;
+  $('#mCancel').onclick=closeModal;$('#modal').hidden=false;const first=$('#mBody .in');if(first)first.focus()}
+function closeModal(){$('#modal').hidden=true;cur=null}
+$('#mBody').addEventListener('input',e=>{if(e.target.classList.contains('msq')){const q=e.target.value.toLowerCase();e.target.parentNode.querySelectorAll('.mso').forEach(l=>l.hidden=!!q&&!l.textContent.toLowerCase().includes(q))}});
+$('#mBody').addEventListener('change',e=>{const m=e.target.closest('.ms');if(m)m.querySelector('.msn').textContent=m.querySelectorAll('.msl input:checked').length});
+$('#mClose').onclick=closeModal;$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').hidden)closeModal()});
+$('#mForm').addEventListener('submit',async e=>{e.preventDefault();if(!cur)return;
+  if(cur.confirm){const fn=cur.confirm;closeModal();fn();return}
+  const{c,id}=cur,o={};
+  F[c].forEach(f=>{const el=$('#f_'+f.k);if(!el)return;o[f.k]=f.t==='multi'?[...el.querySelectorAll('.msl input:checked')].map(x=>x.value):f.t==='bool'?el.checked:f.t==='num'?(el.value===''?'':+el.value):el.value.trim()});
+  if(c==='numbers'){o.number=o.number.replace(/[^\d+ ]/g,'').trim();const n=norm(o.number);if(n.length<6){$('#mErr').textContent='Enter a valid mobile number.';return}
+    const dup=[...D.numbers].find(([i,r])=>i!==id&&norm(r.number)===n);if(dup){$('#mErr').textContent='This number already exists'+(dup[1].assignedTo?' (with '+lbl('team',dup[1].assignedTo)+')':'')+'.';return}}
+  if(c==='whatsapp'){o.number=o.number.replace(/[^\d+ ]/g,'').trim();const n=norm(o.number);if(n.length<6){$('#mErr').textContent='Enter a valid WhatsApp number.';return}const dup=[...D.whatsapp].find(([i,r])=>i!==id&&norm(r.number)===n);if(dup){$('#mErr').textContent='This WhatsApp number is already listed'+(dup[1].assignedTo?' for '+lbl('team',dup[1].assignedTo):'')+'.';return}}
+  if(c==='wati'){o.number=o.number.replace(/[^\d+ ]/g,'').trim();const n=norm(o.number);if(n.length<6){$('#mErr').textContent='Enter a valid number.';return}const dup=[...D.wati].find(([i,r])=>i!==id&&norm(r.number)===n);if(dup){$('#mErr').textContent='This number is already in WATI Accounts. Edit that row to add agents.';return}}
+  if(c==='gmail'){o.email=o.email.toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(o.email)){$('#mErr').textContent='Enter a valid email address.';return}const dup=[...D.gmail].find(([i,r])=>i!==id&&r.email===o.email);if(dup){$('#mErr').textContent='This Gmail is already listed'+(dup[1].assignedTo?' for '+lbl('team',dup[1].assignedTo):'')+'.';return}}
+  if(c==='team'&&o.empId){const dup=[...D.team].find(([i,r])=>i!==id&&r.empId&&r.empId.toLowerCase()===o.empId.toLowerCase());if(dup){$('#mErr').textContent='Employee ID '+o.empId+' is already used by '+dup[1].name+'.';return}}
+  const nid=id||newId();const btn=$('#mFoot .p');btn.disabled=true;
+  try{o.updatedAt=Date.now();if(!id)o.createdAt=Date.now();else o.createdAt=D[c].get(id).createdAt||Date.now();
+    await put(c,nid,o);
+    if(c==='recharges'&&o.numberId&&D.numbers.get(o.numberId)){const n={...D.numbers.get(o.numberId)};
+      if(!n.lastRecharge||o.date>=n.lastRecharge){n.lastRecharge=o.date;if(o.validity)n.nextRecharge=addDays(o.date,o.validity);n.rechargeAmount=o.amount;n.updatedAt=Date.now();await put('numbers',o.numberId,n)}}
+    log(id?'Edited':'Added',c,rowLabel(c,o));closeModal();toast((id?'Saved ':'Added ')+NAME[c]+': '+rowLabel(c,o))}
+  catch(err){btn.disabled=false;$('#mErr').textContent=err&&err.code==='invalid_argument'?'You have view-only access, so changes can\'t be saved.':'Could not save ('+(err&&err.code||'error')+'). Try again.'}});
+function delRow(c,id){const r=D[c].get(id);if(!r)return;
+  cur={confirm:async()=>{try{await remove(c,id);log('Deleted',c,rowLabel(c,r));toast('Deleted '+rowLabel(c,r))}catch(e){toast('Could not delete ('+(e.code||'error')+')')}}};
+  $('#mTitle').textContent='Delete '+NAME[c]+'?';
+  const linked=c==='team'?numsOf(id).length:0;
+  $('#mBody').innerHTML=`<p style="padding:20px;margin:0">Delete <b>${esc(rowLabel(c,r))}</b>? This can't be undone.${linked?` ${linked} number(s) still point to it and will show as unassigned.`:''}</p>`;$('#mErr').textContent='';
+  $('#mFoot').innerHTML='<button type="button" class="btn" id="mCancel">Cancel</button><button class="btn p" style="background:#dc2626;border-color:#dc2626" type="submit">Delete</button>';
+  $('#mCancel').onclick=closeModal;$('#modal').hidden=false}
+
+/* ---------- CSV copy and import ---------- */
+function copyCsv(c){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const fs=F[c];
+  const txt=[fs.map(f=>q(f.l)).join(',')].concat((LASTROWS[c]?LASTROWS[c].map(x=>x[1]):[...D[c].values()]).map(r=>fs.map(f=>q(f.t==='ref'?lbl(f.ref,r[f.k]):f.t==='multi'?(r[f.k]||[]).map(i=>lbl(f.ref,i)).join('; '):r[f.k])).join(','))).join('\n');
+  navigator.clipboard.writeText(txt).then(()=>toast('Copied '+(LASTROWS[c]?LASTROWS[c].length:D[c].size)+' rows. Paste into Excel or Sheets.'),()=>toast('Copy was blocked by the browser.'))}
+let impC='';
+$('#fileIn').addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file||!impC)return;
+  if(typeof XLSX==='undefined'){toast('The Excel reader did not load. Try again.');return}
+  try{const buf=await file.arrayBuffer();const wb=XLSX.read(buf,{type:'array',cellDates:true});const aoa=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''});
+    const hdr=(aoa[0]||[]).map(h=>String(h).toLowerCase().trim());const fs=F[impC];
+    const ALIAS={number:/^(mobile|number|phone|mobile number|sim|whats)/,email:/gmail|e-?mail/,name:/^(full name|first name|name)/,empId:/emp.*id|employee id/,location:/location/,gender:/gender/,doj:/joining|doj/,leader:/leader/,whatsapp:/^whats/,telegram:/telegram/,gmail:/gmail|email/,watiType:/^wati\/?scalebot$|^wati$/,watiNumber:/wati.*number|scalebot number/,provider:/provider|operator|network/,department:/dept|department/,status:/status/,plan:/plan/};
+    const map=fs.map(f=>{let i=hdr.findIndex(h=>h===f.l.toLowerCase()||h===f.k.toLowerCase());if(i<0&&ALIAS[f.k])i=hdr.findIndex(h=>ALIAS[f.k].test(h));return i});
+    if(map.every(i=>i<0)){toast('No matching column headers found.');return}
+    const isNum=impC==='numbers'||impC==='whatsapp';const keyF=isNum?'number':impC==='gmail'?'email':'name';const kOf=r=>isNum?norm(r.number):impC==='gmail'?String(r.email||'').toLowerCase():String(r.empId||r.name||'').toLowerCase();const existing=new Set([...D[impC].values()].map(kOf));
+    let n=0,skip=0;toast('Importing…');
+    for(const row of aoa.slice(1)){const o={};fs.forEach((f,j)=>{const i=map[j];if(i<0)return;let v=String(row[i]??'').trim();
+      if(f.t==='ref'){const hit=[...D[f.ref]].find(([id])=>lbl(f.ref,id).toLowerCase()===v.toLowerCase());v=hit?hit[0]:''}
+      if(f.t==='bool')v=/^(y|yes|true|1)$/i.test(v);if(f.t==='num')v=v===''?'':+v.replace(/[^\d.]/g,'');o[f.k]=v});
+      if(!o[keyF]){continue}const key=kOf(o);if(existing.has(key)){skip++;continue}existing.add(key);
+      fs.forEach(f=>{if(o[f.k]===undefined||o[f.k]==='')o[f.k]=typeof f.def==='function'?f.def():(f.def??(o[f.k]??''))});o.createdAt=o.updatedAt=Date.now();
+      await put(impC,newId(),o);n++}
+    log('Imported',impC,n+' rows from '+file.name);toast(`Imported ${n} ${NAME[impC]}s${skip?`, skipped ${skip} already present`:''}.`)}
+  catch(err){toast('Import failed: '+(err.code||err.message||err))}});
+
+/* ---------- theme ---------- */
+const root=document.documentElement;
+function setTheme(t){root.dataset.theme=t;$('#themeBtn').innerHTML=ic(t==='light'?'moon':'sun',20);$('#themeBtn').title=t==='light'?'Switch to dark mode':'Switch to light mode';try{localStorage.setItem('it-theme',t)}catch(e){}}
+let th='dark';try{th=localStorage.getItem('it-theme')||'dark'}catch(e){}setTheme(th);
+$('#themeBtn').onclick=()=>setTheme(root.dataset.theme==='light'?'dark':'light');
+
+/* ---------- global search ---------- */
+const gsq=$('#gsq'),gsr=$('#gsr');
+const gsDraw=()=>{if(!gsq.value.trim()){gsr.hidden=true;return}const res=gsSearch(gsq.value);
+  gsr.innerHTML=res.length?res.map(([c,id,t,s])=>`<button type="button" class="bi" data-gs="${esc(c)}|${esc(id)}" data-q="${esc(t)}"><span style="color:var(--ac)">${ic(c,18)}</span><span>${esc(t)}<small>${esc(s)}</small></span></button>`).join(''):'<p class="empty">No matches</p>';gsr.hidden=false};
+gsq.addEventListener('input',gsDraw);gsq.addEventListener('focus',gsDraw);
+gsr.addEventListener('click',e=>{const b=e.target.closest('[data-gs]');if(!b)return;const i=b.dataset.gs.indexOf('|'),c=b.dataset.gs.slice(0,i),id=b.dataset.gs.slice(i+1);gsr.hidden=true;gsq.value='';gsq.blur();
+  if(c==='team'){openProfile(id);return}
+  const u=UI[c]=UI[c]||{q:'',f:{},p:0,sort:(T[c]||{}).sort||null};u.q=b.dataset.q;u.f={};u.p=0;if(location.hash==='#'+c)render();else location.hash='#'+c});
+document.addEventListener('click',e=>{if(!e.target.closest('.gs'))gsr.hidden=true;if(!e.target.closest('.ms2')){const u=UI[page];if(u&&u.open){u.open=null;render()}}});
+gsq.addEventListener('keydown',e=>{if(e.key==='Escape'){gsr.hidden=true;gsq.blur()}else if(e.key==='Enter'){const f=gsr.querySelector('[data-gs]');if(f)f.click()}});
+addEventListener('keydown',e=>{if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')&&$('#modal').hidden){e.preventDefault();gsq.focus()}});
+
+/* ---------- notifications ---------- */
+let seen=0;try{seen=+localStorage.getItem('it-seen')||0}catch(e){}
+function alerts(){const N=[...D.numbers.values()],W=[...D.wati.values()];const a=[];
+  const un=N.filter(r=>!r.assignedTo).length;if(un)a.push(['numbers',un+' mobile number'+(un>1?'s are':' is')+' unassigned','Assign them to a team member','numbers']);
+  
+  
+  const wn=W.filter(w=>!(w.agents||[]).length).length;if(wn)a.push(['wati',wn+' WATI number'+(wn>1?'s have':' has')+' no agents','','wati']);
+  const big=W.filter(w=>(w.agents||[]).length>=8);big.forEach(w=>a.push(['team',w.number+' is shared by '+w.agents.length+' agents','Consider splitting the load','wati']));
+  const gu=[...D.gmail.values()].filter(g=>!g.assignedTo).length;if(gu)a.push(['gmail',gu+' Gmail account'+(gu>1?'s are':' is')+' unassigned','','gmail']);
+  const wu=[...D.whatsapp.values()].filter(g=>!g.assignedTo).length;if(wu)a.push(['whatsapp',wu+' WhatsApp number'+(wu>1?'s are':' is')+' unassigned','','whatsapp']);
+  const ban=[...D.whatsapp.values()].filter(g=>g.status==='Banned').length;if(ban)a.push(['none',ban+' WhatsApp number'+(ban>1?'s are':' is')+' banned','','whatsapp']);
+  return a}
+function updBell(){const a=alerts(),nw=LOG.filter(e=>e.ts>seen&&e.by!==me).length;const n=a.length+nw;const b=$('#bellN');b.hidden=!n;b.textContent=n>99?'99+':n;
+  if(!$('#bellPanel').hidden)drawBell()}
+function drawBell(){const a=alerts();
+  $('#bellPanel').innerHTML=`<h4><span>Notifications</span><span class="mut" style="font-weight:400">${a.length} alert${a.length===1?'':'s'}</span></h4>`+
+   (a.length?a.map(([e,t,s,go])=>`<a class="bi" href="#${go}"><span style="color:#f59e0b">${ic(e,18)}</span><span>${esc(t)}${s?`<small>${esc(s)}</small>`:''}</span></a>`).join(''):'<p class="empty">No alerts. Everything looks fine.</p>')+
+   `<h5>Recent activity</h5>`+(LOG.length?LOG.slice(0,10).map(e=>`<a class="bi${e.ts>seen&&e.by!==me?' new':''}" href="#activity-log"><span style="color:var(--fg3)">${ic(({'team member':'team','Gmail account':'gmail','WhatsApp number':'whatsapp','WATI account':'wati','number':'numbers','item':'inventory'})[e.entity]||'activity-log',18)}</span><span>${esc(e.action)} ${esc(e.entity)}: <b>${esc(e.text)}</b><small>${esc(names[e.by]||(e.by===me?'You':'Someone'))} · ${esc(new Date(e.ts).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</small></span></a>`).join(''):'<p class="empty">No activity yet</p>')}
+$('#bellBtn').onclick=e=>{e.stopPropagation();const p=$('#bellPanel');p.hidden=!p.hidden;if(!p.hidden){drawBell();seen=Date.now();try{localStorage.setItem('it-seen',seen)}catch(e){}setTimeout(updBell,0)}};
+$('#bellPanel').addEventListener('click',e=>{if(e.target.closest('a'))$('#bellPanel').hidden=true});
+document.addEventListener('click',e=>{if(!e.target.closest('#bellPanel')&&!e.target.closest('#bellBtn'))$('#bellPanel').hidden=true});
+
+/* ---------- design layer: leader cards, badges, channel dots, more menu, density, skeleton, mobile ---------- */
+let LOADED=false;
+Object.assign(ICON,{rows:'<path d="M3 5h18M3 10h18M3 15h18M3 20h18"/>',up:'<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',down:'<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',more:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'});
+const PLATC={WATI:'#22c55e',Skalebot:'#f59e0b',WP:'#06b6d4',Other:'#94a3b8'};
+const plat=t=>{if(!t||!has(t))return'<span class="mut">–</span>';const k=/^wati$/i.test(t)?'WATI':/skale|scale/i.test(t)?'Skalebot':/^wp$/i.test(t)?'WP':String(t);const c=PLATC[k]||'#94a3b8';return `<span class="pl" style="color:${c};background:${c}1f;border-color:${c}55">${esc(k)}</span>`};
+const chans=(id,r)=>{const W=[...D.wati.values()];return[['WhatsApp','#22c55e',wOf(id,r).length>0],['Gmail','#ef4444',gOf(id,r).length>0],['WATI / Scalebot','#a78bfa',W.some(w=>(w.agents||[]).includes(id))||has(r.watiType)],['Telegram','#0ea5e9',has(r.telegram)]]};
+const health=(id,r)=>`<span class="hd">${chans(id,r).map(([l,c,on])=>`<i title="${l}: ${on?'yes':'no'}" style="${on?`background:${c};border-color:${c}`:''}"></i>`).join('')}</span>`;
+const healthN=(id,r)=>chans(id,r).filter(x=>x[2]).length;
+const leaderCards=T=>{const m=new Map();T.forEach(r=>{const k=r.leader||'Not set';if(!m.has(k))m.set(k,[]);m.get(k).push(r)});
+  const L=[...m].sort((a,b)=>b[1].length-a[1].length);if(!L.length)return'';const W=[...D.wati.values()];const cnt=(rs,f)=>rs.filter(f).length;
+  return `<div class="card ldr"><h2>${ic('leader',18)}Team Leaders <span class="tag t-b">${L.length}</span><span class="mut" style="margin-left:auto;font-weight:400;font-size:12px">Click a leader to see their team</span></h2><div class="lgrid">${L.map(([n,rs])=>{const wa=cnt(rs,r=>wOf(r.id,r).length>0),gm=cnt(rs,r=>gOf(r.id,r).length>0),wt=cnt(rs,r=>W.some(w=>(w.agents||[]).includes(r.id))||has(r.watiType));
+    return `<a class="lc" href="#team" data-leader="${esc(n)}">${av(n)}<div class="lcb"><b>${esc(n)}</b><small>${rs.length} member${rs.length===1?'':'s'}</small><div class="lcs"><span title="WhatsApp">${ic('whatsapp',14)}${wa}</span><span title="Gmail">${ic('gmail',14)}${gm}</span><span title="WATI / Scalebot">${ic('wati',14)}${wt}</span></div></div></a>`}).join('')}</div></div>`};
+const moreMenu=(c,t,u)=>{const open=u.open==='more';
+  return `<div class="ms2 moreM${open?' open':''}"><button type="button" class="btn" data-mf="more" aria-expanded="${open}" aria-haspopup="true">${ic('more',16)} More</button>${open?`<div class="msp mm">${t.imp&&canWrite?`<button type="button" class="mmi" data-act="import" data-c="${c}">${ic('up',16)}Import CSV / Excel</button>`:''}<button type="button" class="mmi" data-act="copy" data-c="${c}">${ic('copy',16)}Copy as CSV</button><button type="button" class="mmi" data-act="xlsx" data-c="${c}">${ic('down',16)}Export Excel</button><button type="button" class="mmi" data-act="share" data-c="${c}">${ic('link',16)}Copy link to this view</button></div>`:''}</div>`};
+const skel=()=>`<div class="sk" aria-label="Loading"><div class="skl" style="width:220px;height:28px"></div><div class="skl" style="width:min(340px,80%);height:14px;margin-top:10px"></div><div class="skg">${'<div class="skl" style="height:120px"></div>'.repeat(6)}</div>${'<div class="skl" style="height:46px;margin-top:10px"></div>'.repeat(8)}</div>`;
+document.addEventListener('click',e=>{const a=e.target.closest('[data-leader]');if(!a)return;const u=UI.team=UI.team||{q:'',f:{},p:0,sort:(T.team||{}).sort||null};const n=a.dataset.leader;u.f={leader:[n==='Not set'?'':n]};u.q='';u.preset='';u.p=0;u.open=null;if(location.hash==='#team'){e.preventDefault();render()}},true);
+$('#bellBtn').insertAdjacentHTML('beforebegin','<button class="tbb" id="denBtn" aria-label="Switch row density"></button>');
+const setDen=d=>{root.dataset.density=d;$('#denBtn').innerHTML=ic('rows',20);$('#denBtn').classList.toggle('on',d==='compact');$('#denBtn').title=d==='compact'?'Switch to comfortable rows':'Switch to compact rows';try{localStorage.setItem('it-den',d)}catch(e){}};
+{let dn='comfortable';try{dn=localStorage.getItem('it-den')||'comfortable'}catch(e){}setDen(dn)}
+$('#denBtn').onclick=()=>setDen(root.dataset.density==='compact'?'comfortable':'compact');
+document.body.insertAdjacentHTML('beforeend',`<nav class="btab" aria-label="Quick navigation">${[['summary','Summary'],['numbers','Numbers'],['team','Team'],['whatsapp','WhatsApp']].map(([k,l])=>`<a href="#${k}" data-k="${k}">${ic(k,20)}<span>${l}</span></a>`).join('')}<button type="button" id="btMore">${ic('more',20)}<span>More</span></button></nav>`);
+$('#btMore').onclick=()=>app.classList.add('open');
+const btSync=()=>document.querySelectorAll('.btab a').forEach(a=>a.classList.toggle('on',a.dataset.k===page));
+addEventListener('hashchange',()=>setTimeout(btSync,0));
+const labelCells=()=>{document.querySelectorAll('#view .tw table').forEach(t=>{const h=[...t.querySelectorAll('thead th')].map(th=>th.textContent.replace(/[▲▼]/g,'').trim());t.querySelectorAll('tbody tr').forEach(tr=>[...tr.children].forEach((td,i)=>{if(!td.hasAttribute('data-l'))td.setAttribute('data-l',h[i]||'')}))})};
+new MutationObserver(labelCells).observe($('#view'),{childList:true,subtree:true});
+
+/* ---------- offboarding + data quality ---------- */
+ICON.quality='<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>';
+PAGES.push(['quality','quality','Data Quality']);
+function heldBy(id){const out=[];
+  D.numbers.forEach((r,k)=>{if(r.assignedTo===id)out.push(['numbers',k,r.number,'Mobile number'])});
+  D.whatsapp.forEach((r,k)=>{if(r.assignedTo===id)out.push(['whatsapp',k,r.number,'WhatsApp'])});
+  D.gmail.forEach((r,k)=>{if(r.assignedTo===id)out.push(['gmail',k,r.email,'Gmail'])});
+  D.wati.forEach((r,k)=>{if((r.agents||[]).includes(id))out.push(['wati',k,r.number,(r.type||'WATI')+' seat · shared by '+(r.agents||[]).length])});
+  D.inventory.forEach((r,k)=>{if(r.assignedTo===id)out.push(['inventory',k,r.item,r.type||'Item'])});
+  return out}
+function openOffboard(id){const r=D.team.get(id);if(!r)return;const items=heldBy(id);
+  const ppl=[...D.team].filter(([k,x])=>k!==id&&(x.status||'Active')!=='Left').map(([k])=>[k,lbl('team',k)]).sort((a,b)=>a[1].localeCompare(b[1]));
+  const opts=`<option value="">Free it up (unassign)</option>${ppl.map(([k,l])=>`<option value="${esc(k)}">${esc(l)}</option>`).join('')}`;
+  $('#mTitle').textContent='Offboard '+r.name;
+  $('#mBody').innerHTML=`<div class="prof-h">${av(r.name)}<div><div class="big" style="font-size:20px">${esc(r.name)}</div><div class="mut">${esc([r.empId,r.leader?'Team leader: '+r.leader:''].filter(Boolean).join(' · ')||'–')}</div></div></div>
+  <div class="prof-sec"><p style="margin:14px 0">${items.length?`${esc(r.name)} holds <b>${items.length}</b> item${items.length>1?'s':''}. Choose who gets each one, or free it up. ${esc(r.name)} will then be marked as <b>Left</b>.`:`${esc(r.name)} doesn't hold any numbers, accounts or devices, so they'll just be marked as <b>Left</b>.`}</p>
+  ${items.length?`<label class="obAll"><span>Give everything to</span><select class="in" id="obAll">${opts}</select></label>${items.map(([c,k,t,s],i)=>`<div class="obr"><span class="ni">${ic(c,18)}</span><span class="obt"><b>${esc(t)}</b><small>${esc(s)}</small></span><select class="in obs" data-i="${i}" aria-label="New holder for ${esc(t)}">${opts}</select></div>`).join('')}`:''}</div>`;
+  $('#mErr').textContent='';
+  $('#mFoot').innerHTML='<button type="button" class="btn" id="mCancel">Cancel</button><button class="btn p" type="submit">Confirm offboarding</button>';
+  $('#mCancel').onclick=closeModal;
+  const all=$('#obAll');if(all)all.onchange=()=>document.querySelectorAll('.obs').forEach(s=>{s.value=all.value});
+  cur={confirm:async()=>{const ch=[...document.querySelectorAll('.obs')].map(s=>s.value);let moved=0,freed=0;
+    try{for(let i=0;i<items.length;i++){const c=items[i][0],k=items[i][1],to=ch[i]||'';if(!D[c].has(k))continue;const x={...D[c].get(k)};
+        if(c==='wati'){const a=(x.agents||[]).filter(v=>v!==id);if(to&&!a.includes(to))a.push(to);x.agents=a}else x.assignedTo=to;
+        if(c==='inventory'&&!to)x.status='Returned';
+        x.updatedAt=Date.now();await put(c,k,x);if(to)moved++;else freed++}
+      await put('team',id,{...D.team.get(id),status:'Left',leftOn:today(),updatedAt:Date.now()});
+      log('Edited','team',r.name+' offboarded: '+moved+' reassigned, '+freed+' freed');
+      toast(r.name+' marked as left · '+moved+' reassigned, '+freed+' freed')}
+    catch(e){toast('Could not finish offboarding ('+((e&&e.code)||'error')+'). Some items may already have changed.')}}};
+  $('#modal').hidden=false}
+function qIssues(){const iss=[];const add=(g,sev,c,id,t,s)=>iss.push({g,sev,c,id,t:String(t||''),s:String(s||'')});
+  const bad=n=>{const d=norm(n);return d.length>0&&(d.length<10||d.length>13||/(\d)\1{5,}/.test(d)||/0{5,}$/.test(d))};
+  D.numbers.forEach((r,id)=>{if(bad(r.number))add('Suspicious numbers','high','numbers',id,r.number,'Mobile Numbers')});
+  D.whatsapp.forEach((r,id)=>{if(bad(r.number))add('Suspicious numbers','high','whatsapp',id,r.number,'WhatsApp list')});
+  D.wati.forEach((r,id)=>{if(bad(r.number))add('Suspicious numbers','high','wati',id,r.number,'WATI Accounts')});
+  const FL={whatsapp:'WhatsApp',telegram:'Telegram',watiNumber:'WATI number'};
+  D.team.forEach((r,id)=>{['whatsapp','telegram','watiNumber'].forEach(f=>{if(has(r[f])&&bad(r[f]))add('Suspicious numbers','high','team',id,r[f],(r.name||'')+' · '+FL[f])})});
+  const seen=new Map();const reg=(n,c,id,where)=>{const d=norm(n);if(d.length<6)return;if(!seen.has(d))seen.set(d,[]);seen.get(d).push([c,id,where])};
+  D.numbers.forEach((r,id)=>reg(r.number,'numbers',id,'Mobile Numbers'));
+  D.whatsapp.forEach((r,id)=>reg(r.number,'whatsapp',id,'WhatsApp list'));
+  D.team.forEach((r,id)=>{if(has(r.whatsapp))reg(r.whatsapp,'team',id,(r.name||'')+"'s WhatsApp")});
+  seen.forEach((l,d)=>{const byC={};l.forEach(x=>{byC[x[0]]=(byC[x[0]]||0)+1});const ppl=new Set(l.filter(x=>x[0]==='team').map(x=>x[1]));
+    if(ppl.size>1||(byC.numbers||0)>1||(byC.whatsapp||0)>1)add('Same number in two places','med',l[0][0],l[0][1],d,l.map(x=>x[2]).join(' · '))});
+  const eid=new Map();D.team.forEach((r,id)=>{if(r.empId){const k=String(r.empId).toLowerCase();eid.set(k,[...(eid.get(k)||[]),id])}});
+  eid.forEach(ids=>{if(ids.length>1)add('Duplicate employee IDs','high','team',ids[1],D.team.get(ids[1]).empId,ids.map(i=>D.team.get(i).name).join(', '))});
+  D.team.forEach((r,id)=>{if((r.status||'Active')!=='Left'&&!r.leader)add('No team leader','med','team',id,r.name,r.empId||'')});
+  const names=new Set([...D.team.values()].map(r=>String(r.name||'').trim().toLowerCase()));
+  const ldr=new Map();D.team.forEach((r,id)=>{if(r.leader&&!names.has(String(r.leader).trim().toLowerCase()))ldr.set(r.leader,[...(ldr.get(r.leader)||[]),id])});
+  ldr.forEach((ids,n)=>add('Team leader not in the team list','low','team',ids[0],n,ids.length+' member'+(ids.length>1?'s report':' reports')+' to '+n+', who has no team member record'));
+  const typo=e=>{const m=String(e||'').toLowerCase().trim().match(/^[^@\s]+@([^@\s]+)$/);if(!m)return'not a valid email address';const d=m[1];if(d==='gmail.com')return'';
+    return /gmial|gamil|gmal|gnail|gmaill|^gmail\.(co|cm|con|om|in)$|^gmail$/.test(d)?'looks like a typo of gmail.com':''};
+  D.gmail.forEach((r,id)=>{const t=typo(r.email);if(t)add('Gmail typos','med','gmail',id,r.email,t)});
+  D.team.forEach((r,id)=>{if(has(r.gmail)&&/@/.test(r.gmail)){const t=typo(r.gmail);if(t)add('Gmail typos','med','team',id,r.gmail,(r.name||'')+' · '+t)}});
+  D.wati.forEach((r,id)=>{const n=(r.agents||[]).length;if(n>=8)add('Overloaded WATI numbers','med','wati',id,r.number,n+' agents share this number')});
+  const gone=id=>{const m=D.team.get(id);return !m?'deleted':(m.status==='Left'||m.status==='Inactive')?String(m.status).toLowerCase():''};
+  ['numbers','whatsapp','gmail','inventory'].forEach(c=>D[c].forEach((r,id)=>{if(r.assignedTo){const s=gone(r.assignedTo);if(s)add('Held by someone who left','high',c,id,rowLabel(c,r),'Assigned to a team member who is '+s)}}));
+  D.wati.forEach((r,id)=>{const g=(r.agents||[]).filter(a=>gone(a));if(g.length)add('Held by someone who left','high','wati',id,r.number,g.length+' agent'+(g.length>1?'s':'')+' on this number left or were deleted')});
+  return iss}
+function quality(){const iss=qIssues();const order=['high','med','low'];const SC={high:['t-r','High','#ef4444'],med:['t-a','Medium','#f59e0b'],low:['t-c','Low','#06b6d4']};
+  const G=[...new Set(iss.map(x=>x.g))].sort((a,b)=>order.indexOf(iss.find(x=>x.g===a).sev)-order.indexOf(iss.find(x=>x.g===b).sev));
+  return `<div class="ph"><div><h1>Data Quality</h1><p>Problems found automatically in your numbers, accounts and team</p></div></div>`+
+  (iss.length?`<div class="kpis qk">${order.map(s=>`<div class="kpi" style="--c:${SC[s][2]}"><b style="color:${SC[s][2]}">${iss.filter(x=>x.sev===s).length}</b><div class="l">${SC[s][1]} priority</div></div>`).join('')}</div>`+
+   G.map(g=>{const L=iss.filter(x=>x.g===g),sv=SC[L[0].sev];return `<div class="card" style="margin-bottom:20px"><h2>${esc(g)} <span class="tag ${sv[0]}">${L.length}</span></h2><div class="cb">${L.slice(0,40).map(x=>`<div class="li"><span><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span><button class="btn sm" data-act="edit" data-c="${esc(x.c)}" data-id="${esc(x.id)}">${canWrite?'Fix':'View'}</button></div>`).join('')}${L.length>40?`<p class="mut" style="font-size:12px;margin:8px 0 0">+${L.length-40} more</p>`:''}</div></div>`}).join('')
+  :`<div class="card"><div class="emp">${ic('quality',44)}<b>No problems found</b><span>Everything looks clean.</span></div></div>`)}
+
+/* ---------- sidebar: groups, counts, alert dots, shortcuts, collapse, quick add, profile ---------- */
+Object.assign(ICON,{plus:'<path d="M12 5v14M5 12h14"/>',chevl:'<path d="M15 6l-6 6 6 6"/>'});
+const NAVG=[['Overview',['summary']],['Accounts',['numbers','whatsapp','gmail','wati']],['People & stock',['team','inventory']],['Tools',['quality','verify','activity-log']]];
+const NAVORDER=NAVG.flatMap(g=>g[1]);
+let qaOpen=false;
+const navCount=k=>k==='numbers'?D.numbers.size:k==='team'?D.team.size:k==='gmail'?D.gmail.size:k==='whatsapp'?waAll().length:k==='wati'?D.wati.size:k==='inventory'?D.inventory.size:k==='quality'?qIssues().length:null;
+function navDraw(){let al=new Set();try{al=new Set(alerts().map(a=>a[3]))}catch(e){}const P=Object.fromEntries(PAGES.map(p=>[p[0],p]));let i=0;
+  const qa=canWrite?`<div class="qa"><button type="button" class="qab" id="qaBtn" aria-expanded="${qaOpen}" aria-haspopup="true" data-tip="Add new">${ic('plus',18)}<span class="nl">New</span></button>${qaOpen?`<div class="qam">${[['numbers','Mobile number'],['team','Team member'],['gmail','Gmail account'],['whatsapp','WhatsApp number'],['wati','WATI account'],['inventory','Inventory item']].map(([c,l])=>`<button type="button" data-qa="${c}">${ic(c,16)}${l}</button>`).join('')}</div>`:''}</div>`:'';
+  $('#nav').innerHTML=qa+NAVG.map(([g,ks])=>`<div class="ng"><div class="ngh">${esc(g)}</div>${ks.filter(k=>P[k]).map(k=>{i++;const n=navCount(k),p=P[k];
+    return `<a href="#${k}" data-k="${k}" class="${k===page?'on':''}" data-tip="${esc(p[2])}"${k===page?' aria-current="page"':''}><span class="ni">${ic(p[1],20)}${al.has(k)?'<i class="nd" title="Needs attention"></i>':''}</span><span class="nl">${esc(p[2])}</span>${n!==null&&(LOADED||local)?`<span class="nc">${n.toLocaleString()}</span>`:''}<kbd>${i}</kbd></a>`}).join('')}</div>`).join('');
+  const nm=($('#meName').textContent||'You').trim();const ma=$('#meAv');if(ma)ma.innerHTML=av(nm||'You');
+  const st=$('#syncState').textContent||'';const w=$('.who');if(w){w.classList.toggle('ok',/Synced/.test(st));w.classList.toggle('warn',/browser only|stopped|Still/.test(st))}}
+$('#nav').addEventListener('click',e=>{if(e.target.closest('#qaBtn')){e.stopImmediatePropagation();qaOpen=!qaOpen;navDraw()}},true);
+$('#nav').addEventListener('click',e=>{const q=e.target.closest('[data-qa]');if(q){qaOpen=false;navDraw();openForm(q.dataset.qa)}});
+document.addEventListener('click',e=>{if(qaOpen&&!e.target.closest('.qa')){qaOpen=false;navDraw()}});
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||!/^[1-9]$/.test(e.key))return;const tg=(document.activeElement||{}).tagName||'';if(/INPUT|TEXTAREA|SELECT/.test(tg)||!$('#modal').hidden)return;const k=NAVORDER[+e.key-1];if(k){e.preventDefault();location.hash='#'+k}});
+$('.brand').insertAdjacentHTML('beforeend','<button type="button" class="cbtn" id="colBtn"></button>');
+$('#colBtn').innerHTML=ic('chevl',16);
+const setMini=m=>{app.classList.toggle('mini',m);const t=m?'Expand sidebar':'Collapse sidebar';$('#colBtn').title=t;$('#colBtn').setAttribute('aria-label',t);try{localStorage.setItem('it-mini',m?'1':'0')}catch(e){}};
+{let m=false;try{m=localStorage.getItem('it-mini')==='1'}catch(e){}setMini(m)}
+$('#colBtn').onclick=()=>setMini(!app.classList.contains('mini'));
+$('.who').insertAdjacentHTML('afterbegin','<span id="meAv"></span>');
+
+/* ---------- start ---------- */
+route();btSync();
+(async()=>{
+  const timer=setTimeout(()=>{if(!db){local=true;loadLocal();$('#syncState').textContent='This browser only';render()}},10000);
+  try{db=await claude.use('db');user=await claude.use('user')}catch(e){db=null}
+  clearTimeout(timer);
+  if(!db){local=true;loadLocal();$('#syncState').textContent='This browser only';render();return}
+  if(user){try{const m=await user.me();me=(m&&m.id)||await user.id()||'';$('#meName').textContent=(m&&m.name)||'You'}catch(e){}
+    try{const w=await user.can('data.write');if(w===false)canWrite=false;const ed=await user.canEdit();$('#meRole').textContent=ed?'Admin':canWrite?'Member':'Viewer'}catch(e){}}
+  let pending=COLS.length+1;let rt=0;const done=()=>{if(--pending===0){$('#syncState').textContent='Synced · shared with your team';LOADED=true;render()}};
+  const wait=setTimeout(()=>{$('#syncState').textContent='Still loading data…';LOADED=true;render()},10000);
+  COLS.forEach(c=>{let first=true;db.collection(c).onSnapshot(s=>{D[c]=new Map(s.docs.map(d=>[d.id,d.data()]));if(first&&!s.metadata.fromCache){first=false;clearTimeout(wait);done()}clearTimeout(rt);rt=setTimeout(render,30)},
+    err=>{$('#syncState').textContent='Sync stopped ('+err.code+')'})});
+  let fa=true;db.collection('activity').orderBy('ts','desc').limit(300).onSnapshot(async s=>{LOG=s.docs.map(d=>d.data());if(fa){fa=false;done()}
+    if(user){const ids=[...new Set(LOG.map(e=>e.by).filter(Boolean))];try{const ps=await user.profiles(ids);ids.forEach(i=>names[i]=(ps[i]&&ps[i].name)||'Someone')}catch(e){}}
+    if(page==='activity-log')render();else updBell()},()=>{});
+})();
+}
+</script>
+</body></html>
